@@ -8,11 +8,11 @@ const CONFIG_VERSION = 1;
 const DEFAULT_CONFIG = {
     configVersion: CONFIG_VERSION,
     onboarded: false,
-    layout: 'normal'
+    layout: 'normal',
 };
 
 const DEFAULT_CREDENTIALS = {
-    apiKey: ''
+    apiKey: '',
 };
 
 const DEFAULT_PREFERENCES = {
@@ -27,13 +27,13 @@ const DEFAULT_PREFERENCES = {
     backgroundTransparency: 0.8,
     googleSearchEnabled: false,
     // Response Quality Settings (Phase 1)
-    responseVerbosity: 'balanced',    // 'concise' | 'balanced' | 'detailed'
-    codeDetailLevel: 'complete',      // 'logic' | 'snippets' | 'complete'
+    responseVerbosity: 'balanced', // 'concise' | 'balanced' | 'detailed'
+    codeDetailLevel: 'complete', // 'logic' | 'snippets' | 'complete'
     includeExamples: true,
     // Response Rendering Settings (Phase 3)
-    renderMode: 'streaming',          // 'streaming' | 'batch'
+    renderMode: 'streaming', // 'streaming' | 'batch'
     // Model Selection Settings (Phase 2)
-    selectedModel: 'flash'            // 'flash' | 'pro'
+    selectedModel: 'flash', // 'flash' | 'pro'
 };
 
 // Available Gemini models for realtime audio
@@ -43,21 +43,21 @@ const AVAILABLE_MODELS = {
         id: 'gemini-2.5-flash-native-audio-preview-09-2025',
         tier: 'free',
         dailyLimit: 20,
-        description: 'Fast, optimized for speed. Free tier: 20 sessions/day'
+        description: 'Fast, optimized for speed. Free tier: 20 sessions/day',
     },
     pro: {
         name: 'Gemini 2.5 Pro',
         id: 'gemini-2.5-pro-native-audio-preview',
         tier: 'paid',
         dailyLimit: null,
-        description: 'Most capable. Requires paid API key, no daily limit'
-    }
+        description: 'Most capable. Requires paid API key, no daily limit',
+    },
 };
 
 const DEFAULT_KEYBINDS = null; // null means use system defaults
 
 const DEFAULT_LIMITS = {
-    data: [] // Array of { date: 'YYYY-MM-DD', flash: { count: 0 }, flashLite: { count: 0 } }
+    data: [], // Array of { date: 'YYYY-MM-DD', flash: { count: 0 }, flashLite: { count: 0 } }
 };
 
 // Get the config directory path based on OS
@@ -101,6 +101,16 @@ function getHistoryDir() {
     return path.join(getConfigDir(), 'history');
 }
 
+function getScreenshotsDir() {
+    return path.join(getConfigDir(), 'screenshots');
+}
+
+function ensureDir(dirPath) {
+    if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+    }
+}
+
 // Helper to read JSON file safely
 function readJsonFile(filePath, defaultValue) {
     try {
@@ -118,9 +128,7 @@ function readJsonFile(filePath, defaultValue) {
 function writeJsonFile(filePath, data) {
     try {
         const dir = path.dirname(filePath);
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true });
-        }
+        ensureDir(dir);
         fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
         return true;
     } catch (error) {
@@ -156,8 +164,9 @@ function resetConfigDir() {
     }
 
     // Create fresh directory structure
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.mkdirSync(getHistoryDir(), { recursive: true });
+    ensureDir(configDir);
+    ensureDir(getHistoryDir());
+    ensureDir(getScreenshotsDir());
 
     // Initialize with defaults
     writeJsonFile(getConfigPath(), DEFAULT_CONFIG);
@@ -173,10 +182,8 @@ function initializeStorage() {
         resetConfigDir();
     } else {
         // Ensure history directory exists
-        const historyDir = getHistoryDir();
-        if (!fs.existsSync(historyDir)) {
-            fs.mkdirSync(historyDir, { recursive: true });
-        }
+        ensureDir(getHistoryDir());
+        ensureDir(getScreenshotsDir());
     }
 }
 
@@ -278,7 +285,7 @@ function getTodayLimits() {
     const newEntry = {
         date: today,
         flash: { count: 0 },
-        flashLite: { count: 0 }
+        flashLite: { count: 0 },
     };
     limits.data.push(newEntry);
     setLimits(limits);
@@ -299,7 +306,7 @@ function incrementLimitCount(model) {
         todayEntry = {
             date: today,
             flash: { count: 0 },
-            flashLite: { count: 0 }
+            flashLite: { count: 0 },
         };
         limits.data.push(todayEntry);
     } else {
@@ -353,7 +360,7 @@ function saveSession(sessionId, data) {
         customPrompt: data.customPrompt || existingSession?.customPrompt || null,
         // Conversation data
         conversationHistory: data.conversationHistory || existingSession?.conversationHistory || [],
-        screenAnalysisHistory: data.screenAnalysisHistory || existingSession?.screenAnalysisHistory || []
+        screenAnalysisHistory: data.screenAnalysisHistory || existingSession?.screenAnalysisHistory || [],
     };
     return writeJsonFile(sessionPath, sessionData);
 }
@@ -370,7 +377,8 @@ function getAllSessions() {
             return [];
         }
 
-        const files = fs.readdirSync(historyDir)
+        const files = fs
+            .readdirSync(historyDir)
             .filter(f => f.endsWith('.json'))
             .sort((a, b) => {
                 // Sort by timestamp descending (newest first)
@@ -379,22 +387,24 @@ function getAllSessions() {
                 return tsB - tsA;
             });
 
-        return files.map(file => {
-            const sessionId = file.replace('.json', '');
-            const data = readJsonFile(path.join(historyDir, file), null);
-            if (data) {
-                return {
-                    sessionId,
-                    createdAt: data.createdAt,
-                    lastUpdated: data.lastUpdated,
-                    messageCount: data.conversationHistory?.length || 0,
-                    screenAnalysisCount: data.screenAnalysisHistory?.length || 0,
-                    profile: data.profile || null,
-                    customPrompt: data.customPrompt || null
-                };
-            }
-            return null;
-        }).filter(Boolean);
+        return files
+            .map(file => {
+                const sessionId = file.replace('.json', '');
+                const data = readJsonFile(path.join(historyDir, file), null);
+                if (data) {
+                    return {
+                        sessionId,
+                        createdAt: data.createdAt,
+                        lastUpdated: data.lastUpdated,
+                        messageCount: data.conversationHistory?.length || 0,
+                        screenAnalysisCount: data.screenAnalysisHistory?.length || 0,
+                        profile: data.profile || null,
+                        customPrompt: data.customPrompt || null,
+                    };
+                }
+                return null;
+            })
+            .filter(Boolean);
     } catch (error) {
         console.error('Error reading sessions:', error.message);
         return [];
@@ -430,6 +440,103 @@ function deleteAllSessions() {
     }
 }
 
+// ============ SCREENSHOT ARTIFACTS ============
+
+function sanitizeFilenamePart(value, fallback = 'capture') {
+    const sanitized = String(value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+
+    return sanitized || fallback;
+}
+
+function formatTimestampForFilename(timestamp = Date.now()) {
+    const isoString = new Date(timestamp).toISOString();
+    return isoString.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function buildScreenshotBaseName({ type = 'single', timestamp = Date.now(), label = '', sessionId = '' }) {
+    const normalizedType = sanitizeFilenamePart(type, 'capture');
+    const normalizedLabel = label ? `-${sanitizeFilenamePart(label, 'item')}` : '';
+    const normalizedSession = sessionId ? `-session-${sanitizeFilenamePart(sessionId, 'unknown')}` : '';
+    return `${normalizedType}-${formatTimestampForFilename(timestamp)}${normalizedLabel}${normalizedSession}`;
+}
+
+function saveScreenshotImage({ base64Data, type = 'single', timestamp = Date.now(), label = '', sessionId = '', extension = 'jpg' }) {
+    try {
+        if (!base64Data || typeof base64Data !== 'string') {
+            throw new Error('Invalid screenshot data');
+        }
+
+        const baseName = buildScreenshotBaseName({ type, timestamp, label, sessionId });
+        const dateFolder = new Date(timestamp).toISOString().split('T')[0];
+        const targetDir = path.join(getScreenshotsDir(), dateFolder);
+        ensureDir(targetDir);
+
+        const fileName = `${baseName}.${sanitizeFilenamePart(extension, 'jpg')}`;
+        const filePath = path.join(targetDir, fileName);
+        fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+
+        return {
+            success: true,
+            fileName,
+            filePath,
+            baseName,
+            timestamp,
+            type,
+            label: label || null,
+            sessionId: sessionId || null,
+        };
+    } catch (error) {
+        console.error('Error saving screenshot image:', error.message);
+        return { success: false, error: error.message };
+    }
+}
+
+function saveScreenshotLog({
+    baseName,
+    timestamp = Date.now(),
+    type = 'single',
+    sessionId = '',
+    prompt = '',
+    response = '',
+    model = '',
+    captures = [],
+    metadata = {},
+}) {
+    try {
+        if (!baseName) {
+            throw new Error('Missing screenshot log base name');
+        }
+
+        const dateFolder = new Date(timestamp).toISOString().split('T')[0];
+        const targetDir = path.join(getScreenshotsDir(), dateFolder);
+        ensureDir(targetDir);
+
+        const filePath = path.join(targetDir, `${baseName}.json`);
+        const payload = {
+            type,
+            baseName,
+            sessionId: sessionId || null,
+            timestamp,
+            createdAt: new Date(timestamp).toISOString(),
+            model: model || null,
+            prompt: prompt || '',
+            response: response || '',
+            captures,
+            metadata,
+        };
+
+        writeJsonFile(filePath, payload);
+        return { success: true, filePath };
+    } catch (error) {
+        console.error('Error saving screenshot log:', error.message);
+        return { success: false, error: error.message };
+    }
+}
+
 // ============ CLEAR ALL DATA ============
 
 function clearAllData() {
@@ -441,6 +548,7 @@ module.exports = {
     // Initialization
     initializeStorage,
     getConfigDir,
+    getScreenshotsDir,
 
     // Config
     getConfig,
@@ -476,9 +584,14 @@ module.exports = {
     deleteSession,
     deleteAllSessions,
 
+    // Screenshot artifacts
+    saveScreenshotImage,
+    saveScreenshotLog,
+    buildScreenshotBaseName,
+
     // Clear all
     clearAllData,
 
     // Constants
-    AVAILABLE_MODELS
+    AVAILABLE_MODELS,
 };

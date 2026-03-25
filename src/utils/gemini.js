@@ -1,9 +1,18 @@
 const { GoogleGenAI, Modality } = require('@google/genai');
 const { BrowserWindow, ipcMain } = require('electron');
 const { spawn } = require('child_process');
+const path = require('path');
 const { saveDebugAudio } = require('../audioUtils');
 const { getSystemPrompt, getFormatRequirements } = require('./prompts');
-const { getAvailableModel, incrementLimitCount, getApiKey, getPreferences, AVAILABLE_MODELS } = require('../storage');
+const {
+    getAvailableModel,
+    incrementLimitCount,
+    getApiKey,
+    getPreferences,
+    AVAILABLE_MODELS,
+    saveScreenshotLog,
+    buildScreenshotBaseName,
+} = require('../storage');
 
 // Conversation tracking variables
 let currentSessionId = null;
@@ -17,7 +26,7 @@ let currentSettings = {
     verbosity: 'balanced',
     codeDetailLevel: 'complete',
     includeExamples: true,
-    googleSearchEnabled: true
+    googleSearchEnabled: true,
 };
 
 function formatSpeakerResults(results) {
@@ -58,9 +67,7 @@ function buildContextMessage() {
 
     if (validTurns.length === 0) return null;
 
-    const contextLines = validTurns.map(turn =>
-        `[Interviewer]: ${turn.transcription.trim()}\n[Your answer]: ${turn.ai_response.trim()}`
-    );
+    const contextLines = validTurns.map(turn => `[Interviewer]: ${turn.transcription.trim()}\n[Your answer]: ${turn.ai_response.trim()}`);
 
     return `Session reconnected. Here's the conversation so far:\n\n${contextLines.join('\n\n')}\n\nContinue from here.`;
 }
@@ -80,7 +87,7 @@ function initializeNewSession(profile = null, customPrompt = null) {
         sendToRenderer('save-session-context', {
             sessionId: currentSessionId,
             profile: profile,
-            customPrompt: customPrompt || ''
+            customPrompt: customPrompt || '',
         });
     }
 }
@@ -116,7 +123,7 @@ function saveScreenAnalysis(prompt, response, model) {
         timestamp: Date.now(),
         prompt: prompt,
         response: response.trim(),
-        model: model
+        model: model,
     };
 
     screenAnalysisHistory.push(analysisEntry);
@@ -128,7 +135,42 @@ function saveScreenAnalysis(prompt, response, model) {
         analysis: analysisEntry,
         fullHistory: screenAnalysisHistory,
         profile: currentProfile,
-        customPrompt: currentCustomPrompt
+        customPrompt: currentCustomPrompt,
+    });
+}
+
+function buildScreenshotCaptureLogEntries(captures = []) {
+    return captures.map((capture, index) => ({
+        index: index + 1,
+        label: capture.label || `S${index + 1}`,
+        timestamp: capture.timestamp || null,
+        savedAt: capture.timestamp ? new Date(capture.timestamp).toISOString() : null,
+        fileName: capture.filePath ? path.basename(capture.filePath) : null,
+        filePath: capture.filePath || null,
+    }));
+}
+
+function persistScreenshotOutputLog({ type, prompt, response, model, sessionId, captures = [], metadata = {} }) {
+    const primaryCapture = captures[0] || {};
+    const baseName =
+        metadata.baseName ||
+        primaryCapture.baseName ||
+        buildScreenshotBaseName({
+            type,
+            timestamp: primaryCapture.timestamp || Date.now(),
+            sessionId,
+        });
+
+    return saveScreenshotLog({
+        baseName,
+        timestamp: primaryCapture.timestamp || Date.now(),
+        type,
+        sessionId,
+        prompt,
+        response,
+        model,
+        captures: buildScreenshotCaptureLogEntries(captures),
+        metadata,
     });
 }
 
@@ -240,7 +282,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
         verbosity: getStoredSetting('responseVerbosity', 'balanced'),
         codeDetailLevel: getStoredSetting('codeDetailLevel', 'complete'),
         includeExamples: getStoredSetting('includeExamples', true),
-        googleSearchEnabled: googleSearchEnabled
+        googleSearchEnabled: googleSearchEnabled,
     };
 
     console.log('Response quality settings:', currentSettings);
@@ -248,7 +290,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
     const systemPrompt = getSystemPrompt(profile, customPrompt, googleSearchEnabled, {
         verbosity: currentSettings.verbosity,
         codeDetailLevel: currentSettings.codeDetailLevel,
-        includeExamples: currentSettings.includeExamples
+        includeExamples: currentSettings.includeExamples,
     });
 
     console.log('--- SYSTEM INSTRUCTION (INITIAL) ---');
@@ -599,7 +641,7 @@ async function sendTextToGeminiHttp(text) {
         const systemPrompt = getSystemPrompt(profile, customPrompt, googleSearchEnabled, {
             verbosity,
             codeDetailLevel,
-            includeExamples
+            includeExamples,
         });
 
         console.log(`Sending text to ${model} (streaming via HTTP)...`);
@@ -634,8 +676,8 @@ async function sendTextToGeminiHttp(text) {
     }
 }
 
-async function sendImageToGeminiHttp(base64Data, prompt) {
-    const model = 'gemini-3-pro-preview';
+async function sendImageToGeminiHttp(base64Data, prompt, captureMetadata = null) {
+    const model = 'gemini-3.1-pro-preview';
 
     const apiKey = getApiKey();
     if (!apiKey) {
@@ -685,15 +727,27 @@ async function sendImageToGeminiHttp(base64Data, prompt) {
         // Save screen analysis to history
         saveScreenAnalysis(prompt, fullText, model);
 
-        return { success: true, text: fullText, model: model };
+        const screenshotLog = persistScreenshotOutputLog({
+            type: 'single',
+            prompt,
+            response: fullText,
+            model,
+            sessionId: currentSessionId,
+            captures: captureMetadata ? [captureMetadata] : [],
+            metadata: {
+                captureMode: 'single',
+            },
+        });
+
+        return { success: true, text: fullText, model: model, screenshotLog };
     } catch (error) {
         console.error('Error sending image to Gemini HTTP:', error);
         return { success: false, error: error.message };
     }
 }
 
-async function sendMultiImageToGeminiHttp(base64Images, prompt) {
-    const model = 'gemini-3-pro-preview';
+async function sendMultiImageToGeminiHttp(base64Images, prompt, captureMetadataList = []) {
+    const model = 'gemini-3.1-pro-preview';
 
     const apiKey = getApiKey();
     if (!apiKey) {
@@ -738,7 +792,26 @@ async function sendMultiImageToGeminiHttp(base64Images, prompt) {
         console.log(`Multi-image response completed from ${model}`);
         saveScreenAnalysis(`${prompt}\n\n[Batch screenshots: ${base64Images.length}]`, fullText, model);
 
-        return { success: true, text: fullText, model: model };
+        const batchTimestamp = captureMetadataList[0]?.timestamp || Date.now();
+        const screenshotLog = persistScreenshotOutputLog({
+            type: 'batch',
+            prompt,
+            response: fullText,
+            model,
+            sessionId: currentSessionId,
+            captures: captureMetadataList,
+            metadata: {
+                captureMode: 'batch',
+                batchSize: base64Images.length,
+                baseName: buildScreenshotBaseName({
+                    type: 'batch',
+                    timestamp: batchTimestamp,
+                    sessionId: currentSessionId,
+                }),
+            },
+        });
+
+        return { success: true, text: fullText, model: model, screenshotLog };
     } catch (error) {
         console.error('Error sending multi-image content to Gemini HTTP:', error);
         return { success: false, error: error.message };
@@ -787,7 +860,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         }
     });
 
-    ipcMain.handle('send-image-content', async (event, { data, prompt }) => {
+    ipcMain.handle('send-image-content', async (event, { data, prompt, captureMetadata }) => {
         try {
             if (!data || typeof data !== 'string') {
                 console.error('Invalid image data received');
@@ -804,7 +877,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             process.stdout.write('!');
 
             // Use HTTP API instead of realtime session
-            const result = await sendImageToGeminiHttp(data, prompt);
+            const result = await sendImageToGeminiHttp(data, prompt, captureMetadata || null);
             return result;
         } catch (error) {
             console.error('Error sending image:', error);
@@ -812,7 +885,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         }
     });
 
-    ipcMain.handle('send-multi-image-content', async (event, { images, prompt }) => {
+    ipcMain.handle('send-multi-image-content', async (event, { images, prompt, captureMetadata }) => {
         try {
             if (!Array.isArray(images) || images.length === 0) {
                 return { success: false, error: 'No images provided' };
@@ -834,7 +907,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             }
 
             process.stdout.write('!');
-            const result = await sendMultiImageToGeminiHttp(images, prompt || '');
+            const result = await sendMultiImageToGeminiHttp(images, prompt || '', Array.isArray(captureMetadata) ? captureMetadata : []);
             return result;
         } catch (error) {
             console.error('Error sending multi-image batch:', error);
@@ -859,11 +932,8 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
                 });
 
                 // Race between sending and timeout
-                await Promise.race([
-                    geminiSessionRef.current.sendRealtimeInput({ text: trimmedText }),
-                    timeoutPromise
-                ]);
-                
+                await Promise.race([geminiSessionRef.current.sendRealtimeInput({ text: trimmedText }), timeoutPromise]);
+
                 console.log('Text message sent via realtime session');
                 return { success: true, method: 'realtime' };
             } catch (realtimeError) {
@@ -963,7 +1033,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         }
     });
 
-    ipcMain.handle('update-ai-settings', async (event) => {
+    ipcMain.handle('update-ai-settings', async event => {
         try {
             console.log('Refreshing AI settings/instructions...');
             const success = await refreshSystemPrompt(geminiSessionRef);
@@ -982,14 +1052,14 @@ async function refreshSystemPrompt(geminiSessionRef) {
     }
 
     console.log('Constructing updated system instruction for active session...');
-    
+
     // Get latest preferences
     const preferences = getPreferences();
     currentSettings = {
         verbosity: preferences.responseVerbosity || 'balanced',
         codeDetailLevel: preferences.codeDetailLevel || 'complete',
         includeExamples: normalizeBoolean(preferences.includeExamples, true),
-        googleSearchEnabled: normalizeBoolean(preferences.googleSearchEnabled, true)
+        googleSearchEnabled: normalizeBoolean(preferences.googleSearchEnabled, true),
     };
 
     const profile = preferences.selectedProfile || 'interview';
@@ -998,7 +1068,7 @@ async function refreshSystemPrompt(geminiSessionRef) {
     const newSystemPrompt = getSystemPrompt(profile, customPrompt, currentSettings.googleSearchEnabled, {
         verbosity: currentSettings.verbosity,
         codeDetailLevel: currentSettings.codeDetailLevel,
-        includeExamples: currentSettings.includeExamples
+        includeExamples: currentSettings.includeExamples,
     });
 
     console.log('--- NEW SYSTEM INSTRUCTION (SENT TO MODEL) ---');

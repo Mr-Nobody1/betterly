@@ -25,7 +25,7 @@ const verbosityFormats = {
 - Structure long answers with clear sections: Overview, Key Points, Examples, Trade-offs
 - Include multiple concrete examples with specific details
 - For technical topics: explain the WHY, compare alternatives, discuss edge cases
-- For interview questions: use expanded STAR format (Situation, Task, Action, Result) with rich details`
+- For interview questions: use expanded STAR format (Situation, Task, Action, Result) with rich details`,
 };
 
 // Code detail level templates (for programming interviews)
@@ -34,20 +34,23 @@ const codeDetailLevels = {
 - Focus on explaining the logic and approach
 - Use pseudocode or brief snippets to illustrate key concepts
 - Emphasize time/space complexity analysis
-- Skip full implementations unless specifically asked`,
+- Skip full implementations unless specifically asked
+- ALWAYS wrap any code in fenced code blocks with language identifier (e.g. \\\`\\\`\\\`python)`,
 
     snippets: `**CODE RESPONSE STYLE:**
 - Provide key code snippets for critical parts
 - Include function signatures and core logic
 - Show the main algorithm implementation
-- Skip boilerplate and helper functions`,
+- Skip boilerplate and helper functions
+- ALWAYS wrap any code in fenced code blocks with language identifier (e.g. \\\`\\\`\\\`python)`,
 
     complete: `**CODE RESPONSE STYLE:**
 - Provide COMPLETE, working code implementations
 - Include proper function signatures with type hints
 - Add brief inline comments for complex logic
 - Show the full solution that can be run directly
-- Include time and space complexity analysis`
+- Include time and space complexity analysis
+- ALWAYS wrap all code in fenced code blocks with language identifier (e.g. \\\`\\\`\\\`python)`,
 };
 
 // Helper function to get format requirements based on verbosity
@@ -58,11 +61,11 @@ function getFormatRequirements(verbosity = 'balanced') {
 // Helper function to get code instructions based on detail level
 function getCodeInstructions(codeDetailLevel = 'complete', includeExamples = true) {
     let instructions = codeDetailLevels[codeDetailLevel] || codeDetailLevels.complete;
-    
+
     if (includeExamples) {
         instructions += `\n- Include example input/output when helpful`;
     }
-    
+
     return instructions;
 }
 
@@ -287,7 +290,8 @@ const screenshotSystemPrompt = `You are an elite software engineer with deep exp
 - Follow language-specific best practices and idioms
 
 **OUTPUT FORMAT:**
-- Code blocks must use proper syntax highlighting
+- ALWAYS wrap code in fenced code blocks with the language identifier, e.g. \`\`\`python, \`\`\`javascript, \`\`\`java, \`\`\`cpp, \`\`\`sql, etc.
+- NEVER output raw code without a fenced code block
 - Keep explanations brief and focused on the "why" not the "what"
 - Use markdown formatting for structure
 - For multi-step solutions, number the steps clearly
@@ -307,16 +311,11 @@ const screenshotSystemPrompt = `You are an elite software engineer with deep exp
 4. Skip obvious explanations - assume the user understands fundamentals`;
 
 function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled = true, options = {}) {
-    const { 
-        verbosity = 'balanced', 
-        codeDetailLevel = 'complete', 
-        includeExamples = true,
-        profile = 'interview'
-    } = options;
-    
+    const { verbosity = 'balanced', codeDetailLevel = 'complete', includeExamples = true, profile = 'interview' } = options;
+
     // Get dynamic format requirements based on verbosity
     const formatRequirements = getFormatRequirements(verbosity);
-    
+
     // 1. CRITICAL: Response formatting must be FIRST to ensure the model anchors to it
     const sections = [
         '# PRIMARY OUTPUT CONSTRAINTS (MANDATORY)\n',
@@ -328,8 +327,8 @@ function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled =
         customPrompt || 'No specific user identity provided.',
         '\n-----\n\n',
         '# OPERATIONAL PROTOCOL\n',
-        promptParts.intro, 
-        '\n\n'
+        promptParts.intro,
+        '\n\n',
     ];
 
     // Add code instructions for interview profile
@@ -341,7 +340,7 @@ function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled =
     if (googleSearchEnabled) {
         sections.push(promptParts.searchUsage, '\n\n');
     }
-    
+
     sections.push('# KNOWLEDGE BASE & EXAMPLES\n', promptParts.content, '\n\n', promptParts.outputInstructions);
 
     return sections.join('');

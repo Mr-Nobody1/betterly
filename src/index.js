@@ -221,6 +221,25 @@ function setupStorageIpcHandlers() {
         }
     });
 
+    // ============ SCREENSHOTS ============
+    ipcMain.handle('storage:save-screenshot-image', async (event, payload) => {
+        try {
+            return storage.saveScreenshotImage(payload || {});
+        } catch (error) {
+            console.error('Error saving screenshot image:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('storage:save-screenshot-log', async (event, payload) => {
+        try {
+            return storage.saveScreenshotLog(payload || {});
+        } catch (error) {
+            console.error('Error saving screenshot log:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     // ============ CLEAR ALL ============
     ipcMain.handle('storage:clear-all', async () => {
         try {
