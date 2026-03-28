@@ -39,15 +39,15 @@ const DEFAULT_PREFERENCES = {
 // Available Gemini models for realtime audio
 const AVAILABLE_MODELS = {
     flash: {
-        name: 'Gemini 2.5 Flash',
-        id: 'gemini-2.5-flash-native-audio-preview-09-2025',
+        name: 'Gemini 3.1 Flash',
+        id: 'gemini-3.1-flash-live-preview',
         tier: 'free',
         dailyLimit: 20,
         description: 'Fast, optimized for speed. Free tier: 20 sessions/day',
     },
     pro: {
-        name: 'Gemini 2.5 Pro',
-        id: 'gemini-2.5-pro-native-audio-preview',
+        name: 'Gemini 3.1 Pro',
+        id: 'gemini-3.1-flash-live-preview',
         tier: 'paid',
         dailyLimit: null,
         description: 'Most capable. Requires paid API key, no daily limit',
