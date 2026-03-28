@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { saveDebugAudio } = require('../audioUtils');
 const { getSystemPrompt, getFormatRequirements } = require('./prompts');
+const { buildMemoryContextMessage, createEmptyMemory, getRecentTurnsForContext, rebuildSessionMemory } = require('./memory');
 const {
     getAvailableModel,
     incrementLimitCount,
@@ -12,6 +13,7 @@ const {
     AVAILABLE_MODELS,
     saveScreenshotLog,
     buildScreenshotBaseName,
+    saveSession,
 } = require('../storage');
 
 // Conversation tracking variables
@@ -21,6 +23,7 @@ let conversationHistory = [];
 let screenAnalysisHistory = [];
 let currentProfile = null;
 let currentCustomPrompt = null;
+let currentMemory = createEmptyMemory();
 let isInitializingSession = false;
 let currentSettings = {
     verbosity: 'balanced',
@@ -45,6 +48,7 @@ module.exports.formatSpeakerResults = formatSpeakerResults;
 // Audio capture variables
 let systemAudioProc = null;
 let messageBuffer = '';
+let pendingTextInput = '';
 
 // Reconnection variables
 let isUserClosing = false;
@@ -62,25 +66,60 @@ function sendToRenderer(channel, data) {
 
 // Build context message for session restoration
 function buildContextMessage() {
-    const lastTurns = conversationHistory.slice(-20);
-    const validTurns = lastTurns.filter(turn => turn.transcription?.trim() && turn.ai_response?.trim());
+    return buildMemoryContextMessage(currentMemory, getRecentTurnsForContext(conversationHistory));
+}
 
-    if (validTurns.length === 0) return null;
+function rebuildCurrentMemory() {
+    currentMemory = rebuildSessionMemory({
+        profile: currentProfile,
+        customPrompt: currentCustomPrompt || '',
+        conversationHistory,
+        screenAnalysisHistory,
+    });
+    return currentMemory;
+}
 
-    const contextLines = validTurns.map(turn => `[Interviewer]: ${turn.transcription.trim()}\n[Your answer]: ${turn.ai_response.trim()}`);
+function persistCurrentSessionState() {
+    if (!currentSessionId) {
+        return;
+    }
 
-    return `Session reconnected. Here's the conversation so far:\n\n${contextLines.join('\n\n')}\n\nContinue from here.`;
+    saveSession(currentSessionId, {
+        profile: currentProfile,
+        customPrompt: currentCustomPrompt || '',
+        conversationHistory,
+        screenAnalysisHistory,
+        memory: currentMemory,
+    });
+}
+
+function buildHttpMessageWithMemory(text) {
+    const memoryContext = buildContextMessage();
+    if (!memoryContext) {
+        return text;
+    }
+
+    return `${memoryContext}\n\nCurrent user message:\n${text}`;
 }
 
 // Conversation management functions
 function initializeNewSession(profile = null, customPrompt = null) {
     currentSessionId = Date.now().toString();
     currentTranscription = '';
+    pendingTextInput = '';
     conversationHistory = [];
     screenAnalysisHistory = [];
     currentProfile = profile;
     currentCustomPrompt = customPrompt;
+    currentMemory = rebuildSessionMemory({
+        profile,
+        customPrompt: customPrompt || '',
+        conversationHistory,
+        screenAnalysisHistory,
+    });
     console.log('New conversation session started:', currentSessionId, 'profile:', profile);
+
+    persistCurrentSessionState();
 
     // Save initial session with profile context
     if (profile) {
@@ -88,6 +127,7 @@ function initializeNewSession(profile = null, customPrompt = null) {
             sessionId: currentSessionId,
             profile: profile,
             customPrompt: customPrompt || '',
+            memory: currentMemory,
         });
     }
 }
@@ -104,6 +144,8 @@ function saveConversationTurn(transcription, aiResponse) {
     };
 
     conversationHistory.push(conversationTurn);
+    rebuildCurrentMemory();
+    persistCurrentSessionState();
     console.log('Saved conversation turn:', conversationTurn);
 
     // Send to renderer to save in IndexedDB
@@ -111,6 +153,7 @@ function saveConversationTurn(transcription, aiResponse) {
         sessionId: currentSessionId,
         turn: conversationTurn,
         fullHistory: conversationHistory,
+        memory: currentMemory,
     });
 }
 
@@ -127,6 +170,8 @@ function saveScreenAnalysis(prompt, response, model) {
     };
 
     screenAnalysisHistory.push(analysisEntry);
+    rebuildCurrentMemory();
+    persistCurrentSessionState();
     console.log('Saved screen analysis:', analysisEntry);
 
     // Send to renderer to save
@@ -136,6 +181,7 @@ function saveScreenAnalysis(prompt, response, model) {
         fullHistory: screenAnalysisHistory,
         profile: currentProfile,
         customPrompt: currentCustomPrompt,
+        memory: currentMemory,
     });
 }
 
@@ -178,6 +224,7 @@ function getCurrentSessionData() {
     return {
         sessionId: currentSessionId,
         history: conversationHistory,
+        memory: currentMemory,
     };
 }
 
@@ -293,6 +340,9 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
         includeExamples: currentSettings.includeExamples,
     });
 
+    currentProfile = profile;
+    currentCustomPrompt = customPrompt;
+
     console.log('--- SYSTEM INSTRUCTION (INITIAL) ---');
     console.log(systemPrompt);
     console.log('------------------------------------');
@@ -338,9 +388,10 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                             sendToRenderer('generation-complete', null);
 
                             // Save conversation turn when we have both transcription and AI response
-                            if (currentTranscription) {
-                                saveConversationTurn(currentTranscription, messageBuffer);
+                            if (currentTranscription || pendingTextInput) {
+                                saveConversationTurn(currentTranscription || pendingTextInput, messageBuffer);
                                 currentTranscription = ''; // Reset for next turn
+                                pendingTextInput = '';
                             }
                         }
                         messageBuffer = '';
@@ -644,11 +695,13 @@ async function sendTextToGeminiHttp(text) {
             includeExamples,
         });
 
+        const contextualizedText = buildHttpMessageWithMemory(text);
+
         console.log(`Sending text to ${model} (streaming via HTTP)...`);
         const response = await ai.models.generateContentStream({
             model: model,
             systemInstruction: systemPrompt,
-            contents: [{ text: text }],
+            contents: [{ text: contextualizedText }],
         });
 
         // Increment count after successful call
@@ -668,6 +721,8 @@ async function sendTextToGeminiHttp(text) {
         }
 
         console.log(`Text response completed from ${model}`);
+
+        saveConversationTurn(text, fullText);
 
         return { success: true, text: fullText, model: model, method: 'http' };
     } catch (error) {
@@ -926,6 +981,8 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         // Try realtime session first with a timeout
         if (geminiSessionRef.current) {
             try {
+                pendingTextInput = trimmedText;
+
                 // Create a promise that rejects after timeout
                 const timeoutPromise = new Promise((_, reject) => {
                     setTimeout(() => reject(new Error('Realtime session timeout')), 10000);
@@ -938,6 +995,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
                 return { success: true, method: 'realtime' };
             } catch (realtimeError) {
                 console.warn('Realtime session failed or timed out, falling back to HTTP API:', realtimeError.message);
+                pendingTextInput = '';
                 // Fall through to HTTP API fallback
             }
         }
@@ -1013,10 +1071,66 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 
     ipcMain.handle('start-new-session', async event => {
         try {
-            initializeNewSession();
+            const preferences = getPreferences();
+            initializeNewSession(preferences.selectedProfile || currentProfile || 'interview', preferences.customPrompt || currentCustomPrompt || '');
             return { success: true, sessionId: currentSessionId };
         } catch (error) {
             console.error('Error starting new session:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('reset-current-memory', async event => {
+        try {
+            if (!currentSessionId) {
+                const preferences = getPreferences();
+                initializeNewSession(preferences.selectedProfile || 'interview', preferences.customPrompt || '');
+            }
+
+            currentMemory = createEmptyMemory({ lastUpdated: Date.now() });
+            persistCurrentSessionState();
+            return { success: true, data: currentMemory };
+        } catch (error) {
+            console.error('Error resetting current memory:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('restart-session-with-fresh-history', async event => {
+        try {
+            const preferences = getPreferences();
+            const profile = preferences.selectedProfile || currentProfile || 'interview';
+            const customPrompt = preferences.customPrompt || currentCustomPrompt || '';
+            const language = preferences.selectedLanguage || sessionParams?.language || 'en-US';
+            const apiKey = getApiKey();
+
+            if (!apiKey) {
+                initializeNewSession(profile, customPrompt);
+                return { success: true, data: { sessionId: currentSessionId, restartedLiveSession: false } };
+            }
+
+            if (geminiSessionRef.current) {
+                isUserClosing = true;
+                await geminiSessionRef.current.close();
+                geminiSessionRef.current = null;
+            }
+
+            const session = await initializeGeminiSession(apiKey, customPrompt, profile, language, false);
+            if (!session) {
+                throw new Error('Failed to initialize a fresh live session');
+            }
+
+            geminiSessionRef.current = session;
+
+            return {
+                success: true,
+                data: {
+                    sessionId: currentSessionId,
+                    restartedLiveSession: true,
+                },
+            };
+        } catch (error) {
+            console.error('Error restarting session with fresh history:', error);
             return { success: false, error: error.message };
         }
     });
@@ -1064,6 +1178,10 @@ async function refreshSystemPrompt(geminiSessionRef) {
 
     const profile = preferences.selectedProfile || 'interview';
     const customPrompt = preferences.customPrompt || '';
+    currentProfile = profile;
+    currentCustomPrompt = customPrompt;
+    rebuildCurrentMemory();
+    persistCurrentSessionState();
 
     const newSystemPrompt = getSystemPrompt(profile, customPrompt, currentSettings.googleSearchEnabled, {
         verbosity: currentSettings.verbosity,

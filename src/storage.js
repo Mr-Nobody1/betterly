@@ -351,16 +351,19 @@ function saveSession(sessionId, data) {
     // Load existing session to preserve metadata
     const existingSession = readJsonFile(sessionPath, null);
 
+    const hasOwn = key => Object.prototype.hasOwnProperty.call(data, key);
+
     const sessionData = {
         sessionId,
         createdAt: existingSession?.createdAt || parseInt(sessionId),
         lastUpdated: Date.now(),
         // Profile context - set once when session starts
-        profile: data.profile || existingSession?.profile || null,
-        customPrompt: data.customPrompt || existingSession?.customPrompt || null,
+        profile: hasOwn('profile') ? data.profile : existingSession?.profile || null,
+        customPrompt: hasOwn('customPrompt') ? data.customPrompt : existingSession?.customPrompt || null,
         // Conversation data
-        conversationHistory: data.conversationHistory || existingSession?.conversationHistory || [],
-        screenAnalysisHistory: data.screenAnalysisHistory || existingSession?.screenAnalysisHistory || [],
+        conversationHistory: hasOwn('conversationHistory') ? data.conversationHistory : existingSession?.conversationHistory || [],
+        screenAnalysisHistory: hasOwn('screenAnalysisHistory') ? data.screenAnalysisHistory : existingSession?.screenAnalysisHistory || [],
+        memory: hasOwn('memory') ? data.memory : existingSession?.memory || null,
     };
     return writeJsonFile(sessionPath, sessionData);
 }

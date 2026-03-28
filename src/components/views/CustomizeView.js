@@ -4,7 +4,11 @@ import { resizeLayout } from '../../utils/windowResize.js';
 export class CustomizeView extends LitElement {
     static styles = css`
         * {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family:
+                'Inter',
+                -apple-system,
+                BlinkMacSystemFont,
+                sans-serif;
             cursor: default;
             user-select: none;
         }
@@ -559,6 +563,9 @@ export class CustomizeView extends LitElement {
         isClearing: { type: Boolean },
         clearStatusMessage: { type: String },
         clearStatusType: { type: String },
+        isManagingMemory: { type: Boolean },
+        memoryStatusMessage: { type: String },
+        memoryStatusType: { type: String },
         responseVerbosity: { type: String },
         codeDetailLevel: { type: String },
         includeExamples: { type: Boolean },
@@ -586,6 +593,9 @@ export class CustomizeView extends LitElement {
         this.isClearing = false;
         this.clearStatusMessage = '';
         this.clearStatusType = '';
+        this.isManagingMemory = false;
+        this.memoryStatusMessage = '';
+        this.memoryStatusType = '';
 
         // Background transparency default
         this.backgroundTransparency = 0.8;
@@ -636,37 +646,94 @@ export class CustomizeView extends LitElement {
             { id: 'capture', name: 'Capture', icon: 'camera' },
             { id: 'keyboard', name: 'Keyboard', icon: 'keyboard' },
             { id: 'search', name: 'Search', icon: 'search' },
+            { id: 'memory', name: 'Memory & History', icon: 'database' },
             { id: 'advanced', name: 'Advanced', icon: 'warning', danger: true },
         ];
     }
 
     renderSidebarIcon(icon) {
         const icons = {
-            user: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19 21V19C19 17.9391 18.5786 16.9217 17.8284 16.1716C17.0783 15.4214 16.0609 15 15 15H9C7.93913 15 6.92172 15.4214 6.17157 16.1716C5.42143 16.9217 5 17.9391 5 19V21"></path>
+            user: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
+                <path
+                    d="M19 21V19C19 17.9391 18.5786 16.9217 17.8284 16.1716C17.0783 15.4214 16.0609 15 15 15H9C7.93913 15 6.92172 15.4214 6.17157 16.1716C5.42143 16.9217 5 17.9391 5 19V21"
+                ></path>
                 <circle cx="12" cy="7" r="4"></circle>
             </svg>`,
-            mic: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            mic: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
                 <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
                 <line x1="12" y1="19" x2="12" y2="23"></line>
                 <line x1="8" y1="23" x2="16" y2="23"></line>
             </svg>`,
-            globe: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            globe: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="2" y1="12" x2="22" y2="12"></line>
                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
             </svg>`,
-            display: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            display: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
                 <line x1="8" y1="21" x2="16" y2="21"></line>
                 <line x1="12" y1="17" x2="12" y2="21"></line>
             </svg>`,
-            camera: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            camera: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
                 <circle cx="12" cy="13" r="4"></circle>
             </svg>`,
-            keyboard: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            keyboard: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
                 <path d="M6 8h.001"></path>
                 <path d="M10 8h.001"></path>
@@ -677,19 +744,71 @@ export class CustomizeView extends LitElement {
                 <path d="M16 12h.001"></path>
                 <path d="M7 16h10"></path>
             </svg>`,
-            search: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            search: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>`,
-            warning: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            database: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
+                <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
+                <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path>
+                <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path>
+            </svg>`,
+            warning: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
                 <line x1="12" y1="9" x2="12" y2="13"></line>
                 <line x1="12" y1="17" x2="12.01" y2="17"></line>
             </svg>`,
-            sparkles: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"></path>
+            sparkles: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
+                <path
+                    d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"
+                ></path>
             </svg>`,
-            cpu: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            cpu: html`<svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
                 <rect x="9" y="9" width="6" height="6"></rect>
                 <line x1="9" y1="1" x2="9" y2="4"></line>
@@ -707,10 +826,7 @@ export class CustomizeView extends LitElement {
 
     async _loadFromStorage() {
         try {
-            const [prefs, keybinds] = await Promise.all([
-                cheatingDaddy.storage.getPreferences(),
-                cheatingDaddy.storage.getKeybinds()
-            ]);
+            const [prefs, keybinds] = await Promise.all([cheatingDaddy.storage.getPreferences(), cheatingDaddy.storage.getKeybinds()]);
 
             this.googleSearchEnabled = prefs.googleSearchEnabled ?? true;
             this.backgroundTransparency = prefs.backgroundTransparency ?? 0.8;
@@ -847,7 +963,7 @@ export class CustomizeView extends LitElement {
     async handleCustomPromptInput(e) {
         this.customPrompt = e.target.value;
         await cheatingDaddy.storage.updatePreference('customPrompt', e.target.value);
-        
+
         // Notify backend to refresh system prompt if session is active
         if (window.require) {
             const { ipcRenderer } = window.require('electron');
@@ -927,7 +1043,9 @@ export class CustomizeView extends LitElement {
 
     handleKeybindChange(action, value) {
         const normalizedValue = value.trim().toLowerCase();
-        const conflictEntry = Object.entries(this.keybinds).find(([key, keybind]) => key !== action && keybind && keybind.toLowerCase() === normalizedValue);
+        const conflictEntry = Object.entries(this.keybinds).find(
+            ([key, keybind]) => key !== action && keybind && keybind.toLowerCase() === normalizedValue
+        );
 
         if (conflictEntry) {
             const conflictingAction = this.getKeybindActions().find(item => item.key === conflictEntry[0]);
@@ -1156,6 +1274,82 @@ export class CustomizeView extends LitElement {
         }
     }
 
+    async handleResetCurrentMemory() {
+        if (this.isManagingMemory || !window.require) return;
+
+        this.isManagingMemory = true;
+        this.memoryStatusMessage = '';
+        this.memoryStatusType = '';
+        this.requestUpdate();
+
+        try {
+            const { ipcRenderer } = window.require('electron');
+            const result = await ipcRenderer.invoke('reset-current-memory');
+            if (!result.success) {
+                throw new Error(result.error || 'Failed to reset current memory');
+            }
+
+            this.memoryStatusMessage = 'Current session memory reset.';
+            this.memoryStatusType = 'success';
+        } catch (error) {
+            console.error('Error resetting current memory:', error);
+            this.memoryStatusMessage = `Error resetting memory: ${error.message}`;
+            this.memoryStatusType = 'error';
+        } finally {
+            this.isManagingMemory = false;
+            this.requestUpdate();
+        }
+    }
+
+    async handleStartFreshHistory() {
+        if (this.isManagingMemory || !window.require) return;
+
+        this.isManagingMemory = true;
+        this.memoryStatusMessage = '';
+        this.memoryStatusType = '';
+        this.requestUpdate();
+
+        try {
+            const { ipcRenderer } = window.require('electron');
+            const result = await ipcRenderer.invoke('restart-session-with-fresh-history');
+            if (!result.success) {
+                throw new Error(result.error || 'Failed to start a fresh session');
+            }
+
+            this.memoryStatusMessage = 'Started a fresh session with empty history.';
+            this.memoryStatusType = 'success';
+        } catch (error) {
+            console.error('Error starting fresh history:', error);
+            this.memoryStatusMessage = `Error starting fresh history: ${error.message}`;
+            this.memoryStatusType = 'error';
+        } finally {
+            this.isManagingMemory = false;
+            this.requestUpdate();
+        }
+    }
+
+    async handleDeleteSavedHistory() {
+        if (this.isManagingMemory) return;
+
+        this.isManagingMemory = true;
+        this.memoryStatusMessage = '';
+        this.memoryStatusType = '';
+        this.requestUpdate();
+
+        try {
+            await cheatingDaddy.storage.deleteAllSessions();
+            this.memoryStatusMessage = 'Saved session history deleted.';
+            this.memoryStatusType = 'success';
+        } catch (error) {
+            console.error('Error deleting saved history:', error);
+            this.memoryStatusMessage = `Error deleting history: ${error.message}`;
+            this.memoryStatusType = 'error';
+        } finally {
+            this.isManagingMemory = false;
+            this.requestUpdate();
+        }
+    }
+
     async handleBackgroundTransparencyChange(e) {
         this.backgroundTransparency = parseFloat(e.target.value);
         await cheatingDaddy.storage.updatePreference('backgroundTransparency', this.backgroundTransparency);
@@ -1218,14 +1412,16 @@ export class CustomizeView extends LitElement {
     async handleRenderModeChange(e) {
         this.renderMode = e.target.value;
         await cheatingDaddy.storage.updatePreference('renderMode', this.renderMode);
-        
+
         // Dispatch event for parent app to sync renderMode immediately
-        this.dispatchEvent(new CustomEvent('render-mode-changed', {
-            bubbles: true,
-            composed: true,
-            detail: { renderMode: this.renderMode }
-        }));
-        
+        this.dispatchEvent(
+            new CustomEvent('render-mode-changed', {
+                bubbles: true,
+                composed: true,
+                detail: { renderMode: this.renderMode },
+            })
+        );
+
         this.requestUpdate();
     }
 
@@ -1242,14 +1438,14 @@ export class CustomizeView extends LitElement {
                 name: 'Gemini 2.5 Flash',
                 tier: 'Free',
                 limit: '20 sessions/day',
-                description: 'Fast, optimized for speed'
+                description: 'Fast, optimized for speed',
             },
             pro: {
                 name: 'Gemini 2.5 Pro',
                 tier: 'Paid',
                 limit: 'Unlimited',
-                description: 'Most capable, requires paid API key'
-            }
+                description: 'Most capable, requires paid API key',
+            },
         };
 
         const currentModel = models[this.selectedModel] || models.flash;
@@ -1263,11 +1459,11 @@ export class CustomizeView extends LitElement {
                         <span class="current-selection">${currentModel.name}</span>
                     </label>
                     <select class="form-control" .value=${this.selectedModel} @change=${this.handleModelChange}>
-                        ${Object.entries(models).map(([key, model]) => html`
-                            <option value=${key} ?selected=${this.selectedModel === key}>
-                                ${model.name} - ${model.tier} (${model.limit})
-                            </option>
-                        `)}
+                        ${Object.entries(models).map(
+                            ([key, model]) => html`
+                                <option value=${key} ?selected=${this.selectedModel === key}>${model.name} - ${model.tier} (${model.limit})</option>
+                            `
+                        )}
                     </select>
                     <div class="form-description">
                         ${currentModel.description}. ${currentModel.tier === 'Paid' ? 'Requires paid Gemini API key.' : ''}
@@ -1275,12 +1471,9 @@ export class CustomizeView extends LitElement {
                 </div>
             </div>
 
-            <div class="settings-note">
-                Model changes apply to new sessions.
-            </div>
+            <div class="settings-note">Model changes apply to new sessions.</div>
         `;
     }
-
 
     renderQualitySection() {
         const verbosityOptions = [
@@ -1304,15 +1497,15 @@ export class CustomizeView extends LitElement {
                         <span class="current-selection">${verbosityOptions.find(v => v.value === this.responseVerbosity)?.name || 'Balanced'}</span>
                     </label>
                     <select class="form-control" .value=${this.responseVerbosity} @change=${this.handleVerbosityChange}>
-                        ${verbosityOptions.map(option => html`
-                            <option value=${option.value} ?selected=${this.responseVerbosity === option.value}>
-                                ${option.name} - ${option.description}
-                            </option>
-                        `)}
+                        ${verbosityOptions.map(
+                            option => html`
+                                <option value=${option.value} ?selected=${this.responseVerbosity === option.value}>
+                                    ${option.name} - ${option.description}
+                                </option>
+                            `
+                        )}
                     </select>
-                    <div class="form-description">
-                        Controls how detailed the AI responses should be.
-                    </div>
+                    <div class="form-description">Controls how detailed the AI responses should be.</div>
                 </div>
 
                 <div class="form-group">
@@ -1321,31 +1514,29 @@ export class CustomizeView extends LitElement {
                         <span class="current-selection">${codeDetailOptions.find(c => c.value === this.codeDetailLevel)?.name || 'Complete'}</span>
                     </label>
                     <select class="form-control" .value=${this.codeDetailLevel} @change=${this.handleCodeDetailChange}>
-                        ${codeDetailOptions.map(option => html`
-                            <option value=${option.value} ?selected=${this.codeDetailLevel === option.value}>
-                                ${option.name} - ${option.description}
-                            </option>
-                        `)}
+                        ${codeDetailOptions.map(
+                            option => html`
+                                <option value=${option.value} ?selected=${this.codeDetailLevel === option.value}>
+                                    ${option.name} - ${option.description}
+                                </option>
+                            `
+                        )}
                     </select>
-                    <div class="form-description">
-                        For programming questions, controls how much code to show.
-                    </div>
+                    <div class="form-description">For programming questions, controls how much code to show.</div>
                 </div>
 
                 <div class="form-group">
                     <div class="checkbox-group">
-                        <input 
-                            type="checkbox" 
-                            id="includeExamples" 
+                        <input
+                            type="checkbox"
+                            id="includeExamples"
                             class="checkbox-input"
                             .checked=${this.includeExamples}
                             @change=${this.handleIncludeExamplesChange}
                         />
                         <label for="includeExamples" class="checkbox-label">Include Examples</label>
                     </div>
-                    <div class="form-description">
-                        When enabled, AI will include example inputs/outputs for code solutions.
-                    </div>
+                    <div class="form-description">When enabled, AI will include example inputs/outputs for code solutions.</div>
                 </div>
 
                 <div class="form-group">
@@ -1354,23 +1545,15 @@ export class CustomizeView extends LitElement {
                         <span class="current-selection">${this.renderMode === 'batch' ? 'Batch' : 'Streaming'}</span>
                     </label>
                     <select class="form-control" .value=${this.renderMode} @change=${this.handleRenderModeChange}>
-                        <option value="streaming" ?selected=${this.renderMode === 'streaming'}>
-                            Streaming - Show response as it generates
-                        </option>
-                        <option value="batch" ?selected=${this.renderMode === 'batch'}>
-                            Batch - Show complete response at once
-                        </option>
+                        <option value="streaming" ?selected=${this.renderMode === 'streaming'}>Streaming - Show response as it generates</option>
+                        <option value="batch" ?selected=${this.renderMode === 'batch'}>Batch - Show complete response at once</option>
                     </select>
-                    <div class="form-description">
-                        Streaming shows text progressively. Batch waits for the full response before displaying.
-                    </div>
+                    <div class="form-description">Streaming shows text progressively. Batch waits for the full response before displaying.</div>
                 </div>
             </div>
 
-            <div class="settings-note">
-                Changes apply immediately to the current session.
-            </div>
-        `
+            <div class="settings-note">Changes apply immediately to the current session.</div>
+        `;
     }
 
     renderProfileSection() {
@@ -1390,9 +1573,7 @@ export class CustomizeView extends LitElement {
                         <select class="form-control" .value=${this.selectedProfile} @change=${this.handleProfileSelect}>
                             ${profiles.map(
                                 profile => html`
-                                    <option value=${profile.value} ?selected=${this.selectedProfile === profile.value}>
-                                        ${profile.name}
-                                    </option>
+                                    <option value=${profile.value} ?selected=${this.selectedProfile === profile.value}>${profile.name}</option>
                                 `
                             )}
                         </select>
@@ -1402,15 +1583,12 @@ export class CustomizeView extends LitElement {
                         <label class="form-label">Custom AI Instructions</label>
                         <textarea
                             class="form-control"
-                            placeholder="Add specific instructions for how you want the AI to behave during ${
-                                profileNames[this.selectedProfile] || 'this interaction'
-                            }..."
+                            placeholder="Add specific instructions for how you want the AI to behave during ${profileNames[this.selectedProfile] ||
+                            'this interaction'}..."
                             .value=${this.customPrompt}
                             @input=${this.handleCustomPromptInput}
                         ></textarea>
-                        <div class="form-description">
-                            Personalize the AI's behavior with specific instructions
-                        </div>
+                        <div class="form-description">Personalize the AI's behavior with specific instructions</div>
                     </div>
                 </div>
             </div>
@@ -1428,9 +1606,7 @@ export class CustomizeView extends LitElement {
                         <option value="mic_only">Microphone Only (Me)</option>
                         <option value="both">Both Speaker & Microphone</option>
                     </select>
-                    <div class="form-description">
-                        Choose which audio sources to capture for the AI.
-                    </div>
+                    <div class="form-description">Choose which audio sources to capture for the AI.</div>
                 </div>
             </div>
         `;
@@ -1451,9 +1627,7 @@ export class CustomizeView extends LitElement {
                     <select class="form-control" .value=${this.selectedLanguage} @change=${this.handleLanguageSelect}>
                         ${languages.map(
                             language => html`
-                                <option value=${language.value} ?selected=${this.selectedLanguage === language.value}>
-                                    ${language.name}
-                                </option>
+                                <option value=${language.value} ?selected=${this.selectedLanguage === language.value}>${language.name}</option>
                             `
                         )}
                     </select>
@@ -1476,17 +1650,9 @@ export class CustomizeView extends LitElement {
                         <span class="current-selection">${currentTheme?.name || 'Dark'}</span>
                     </label>
                     <select class="form-control" .value=${this.theme} @change=${this.handleThemeChange}>
-                        ${themes.map(
-                            theme => html`
-                                <option value=${theme.value} ?selected=${this.theme === theme.value}>
-                                    ${theme.name}
-                                </option>
-                            `
-                        )}
+                        ${themes.map(theme => html` <option value=${theme.value} ?selected=${this.theme === theme.value}>${theme.name}</option> `)}
                     </select>
-                    <div class="form-description">
-                        Choose a color theme for the interface
-                    </div>
+                    <div class="form-description">Choose a color theme for the interface</div>
                 </div>
 
                 <div class="form-group">
@@ -1499,10 +1665,7 @@ export class CustomizeView extends LitElement {
                         <option value="compact" ?selected=${this.layoutMode === 'compact'}>Compact</option>
                     </select>
                     <div class="form-description">
-                        ${this.layoutMode === 'compact'
-                            ? 'Smaller window with reduced padding'
-                            : 'Standard layout with comfortable spacing'
-                        }
+                        ${this.layoutMode === 'compact' ? 'Smaller window with reduced padding' : 'Standard layout with comfortable spacing'}
                     </div>
                 </div>
 
@@ -1560,7 +1723,9 @@ export class CustomizeView extends LitElement {
                 <div class="form-group">
                     <label class="form-label">
                         Image Quality
-                        <span class="current-selection">${this.selectedImageQuality.charAt(0).toUpperCase() + this.selectedImageQuality.slice(1)}</span>
+                        <span class="current-selection"
+                            >${this.selectedImageQuality.charAt(0).toUpperCase() + this.selectedImageQuality.slice(1)}</span
+                        >
                     </label>
                     <select class="form-control" .value=${this.selectedImageQuality} @change=${this.handleImageQualitySelect}>
                         <option value="high" ?selected=${this.selectedImageQuality === 'high'}>High Quality</option>
@@ -1572,8 +1737,7 @@ export class CustomizeView extends LitElement {
                             ? 'Best quality, uses more tokens'
                             : this.selectedImageQuality === 'medium'
                               ? 'Balanced quality and token usage'
-                              : 'Lower quality, uses fewer tokens'
-                        }
+                              : 'Lower quality, uses fewer tokens'}
                     </div>
                 </div>
             </div>
@@ -1621,9 +1785,7 @@ export class CustomizeView extends LitElement {
                         </tr>
                     </tbody>
                 </table>
-                ${this.keybindError ? html`
-                    <div class="status-message status-error">${this.keybindError}</div>
-                ` : ''}
+                ${this.keybindError ? html` <div class="status-message status-error">${this.keybindError}</div> ` : ''}
                 <div class="keybind-note">Each action must use a unique shortcut.</div>
             </div>
         `;
@@ -1651,6 +1813,43 @@ export class CustomizeView extends LitElement {
         `;
     }
 
+    renderMemorySection() {
+        return html`
+            <div class="content-header">Memory & History</div>
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <label class="form-label">Session Memory Controls</label>
+                    <div class="form-description" style="margin-bottom: 12px;">
+                        The assistant stores a compressed memory summary instead of replaying long raw history. Use these controls to clear that
+                        memory, force a brand-new session, or remove saved history files without touching your API key and preferences.
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="reset-keybinds-button" @click=${this.handleResetCurrentMemory} ?disabled=${this.isManagingMemory}>
+                            Reset Current Memory
+                        </button>
+                        <button class="reset-keybinds-button" @click=${this.handleStartFreshHistory} ?disabled=${this.isManagingMemory}>
+                            Start New Session
+                        </button>
+                        <button class="danger-button" @click=${this.handleDeleteSavedHistory} ?disabled=${this.isManagingMemory}>
+                            Delete Saved History
+                        </button>
+                    </div>
+                    <div class="form-description" style="margin-top: 12px;">
+                        <code>Reset Current Memory</code> clears the compressed summary for the active session. <code>Start New Session</code> creates
+                        a fresh session id and empty live history. <code>Delete Saved History</code> clears the History view entries stored on disk.
+                    </div>
+                    ${this.memoryStatusMessage
+                        ? html`
+                              <div class="status-message ${this.memoryStatusType === 'success' ? 'status-success' : 'status-error'}">
+                                  ${this.memoryStatusMessage}
+                              </div>
+                          `
+                        : ''}
+                </div>
+            </div>
+        `;
+    }
+
     renderAdvancedSection() {
         return html`
             <div class="content-header" style="color: var(--error-color);">Advanced</div>
@@ -1658,20 +1857,19 @@ export class CustomizeView extends LitElement {
                 <div class="form-group">
                     <label class="form-label" style="color: var(--error-color);">Data Management</label>
                     <div class="form-description" style="margin-bottom: 12px;">
-                        <strong>Warning:</strong> This action will permanently delete all local data including API keys, preferences, and session history. This cannot be undone.
+                        <strong>Warning:</strong> This action will permanently delete all local data including API keys, preferences, and session
+                        history. This cannot be undone.
                     </div>
-                    <button
-                        class="danger-button"
-                        @click=${this.clearLocalData}
-                        ?disabled=${this.isClearing}
-                    >
+                    <button class="danger-button" @click=${this.clearLocalData} ?disabled=${this.isClearing}>
                         ${this.isClearing ? 'Clearing...' : 'Clear All Local Data'}
                     </button>
-                    ${this.clearStatusMessage ? html`
-                        <div class="status-message ${this.clearStatusType === 'success' ? 'status-success' : 'status-error'}">
-                            ${this.clearStatusMessage}
-                        </div>
-                    ` : ''}
+                    ${this.clearStatusMessage
+                        ? html`
+                              <div class="status-message ${this.clearStatusType === 'success' ? 'status-success' : 'status-error'}">
+                                  ${this.clearStatusMessage}
+                              </div>
+                          `
+                        : ''}
                 </div>
             </div>
         `;
@@ -1697,6 +1895,8 @@ export class CustomizeView extends LitElement {
                 return this.renderKeyboardSection();
             case 'search':
                 return this.renderSearchSection();
+            case 'memory':
+                return this.renderMemorySection();
             case 'advanced':
                 return this.renderAdvancedSection();
             default:
@@ -1722,9 +1922,7 @@ export class CustomizeView extends LitElement {
                         `
                     )}
                 </nav>
-                <div class="settings-content">
-                    ${this.renderSectionContent()}
-                </div>
+                <div class="settings-content">${this.renderSectionContent()}</div>
             </div>
         `;
     }

@@ -10,6 +10,12 @@ const storage = require('./storage');
 const geminiSessionRef = { current: null };
 let mainWindow = null;
 
+if (process.platform === 'win32') {
+    // Suppress noisy Chromium capture logs such as wgc_capture_session frame warnings.
+    app.commandLine.appendSwitch('disable-logging');
+    app.commandLine.appendSwitch('log-level', '3');
+}
+
 function createMainWindow() {
     mainWindow = createWindow(sendToRenderer, geminiSessionRef);
     return mainWindow;

@@ -848,7 +848,10 @@ async function sendTextMessage(text) {
 // Listen for conversation data from main process and save to storage
 ipcRenderer.on('save-conversation-turn', async (event, data) => {
     try {
-        await storage.saveSession(data.sessionId, { conversationHistory: data.fullHistory });
+        await storage.saveSession(data.sessionId, {
+            conversationHistory: data.fullHistory,
+            memory: data.memory,
+        });
         console.log('Conversation session saved:', data.sessionId);
     } catch (error) {
         console.error('Error saving conversation session:', error);
@@ -861,6 +864,7 @@ ipcRenderer.on('save-session-context', async (event, data) => {
         await storage.saveSession(data.sessionId, {
             profile: data.profile,
             customPrompt: data.customPrompt,
+            memory: data.memory,
         });
         console.log('Session context saved:', data.sessionId, 'profile:', data.profile);
     } catch (error) {
@@ -875,6 +879,7 @@ ipcRenderer.on('save-screen-analysis', async (event, data) => {
             screenAnalysisHistory: data.fullHistory,
             profile: data.profile,
             customPrompt: data.customPrompt,
+            memory: data.memory,
         });
         console.log('Screen analysis saved:', data.sessionId);
     } catch (error) {

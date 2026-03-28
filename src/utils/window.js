@@ -75,7 +75,7 @@ function createWindow(sendToRenderer, geminiSessionRef) {
                 callback({});
             }
         },
-        { useSystemPicker: true }
+        { useSystemPicker: false }
     );
 
     mainWindow.setResizable(false);
