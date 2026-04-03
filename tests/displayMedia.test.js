@@ -55,6 +55,22 @@ test('windows platform prefers Teams window before falling back to a screen', ()
     assert.equal(selected?.id, 'window:7:0');
 });
 
+test('windows platform falls back to screen when no meeting window exists', () => {
+    const sources = [
+        { id: 'screen:0:0', name: 'Screen 1', display_id: '111' },
+        { id: 'screen:1:0', name: 'Screen 2', display_id: '222' },
+        { id: 'window:7:0', name: 'storage.js - cheating-daddy - Visual Studio Code' },
+    ];
+
+    const selected = pickBestDisplaySource({
+        sources,
+        cursorDisplayId: '222',
+        platform: 'win32',
+    });
+
+    assert.equal(selected?.id, 'screen:1:0');
+});
+
 test('non-windows platforms fall back to the cursor display screen', () => {
     const sources = [
         { id: 'screen:0:0', name: 'Screen 1', display_id: '111' },

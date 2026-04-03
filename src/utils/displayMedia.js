@@ -42,13 +42,22 @@ function scoreWindowSource(source) {
         return Number.NEGATIVE_INFINITY;
     }
 
+    const hasMeetingSource = MEETING_SOURCE_PATTERNS.some(pattern => pattern.test(name));
+    const hasMeetingContext = MEETING_CONTEXT_PATTERNS.some(pattern => pattern.test(name));
+
+    // On Windows, generic window capture can become unstable and reuse stale frames.
+    // Restrict window preference to meeting-like windows only; otherwise prefer screens.
+    if (!hasMeetingSource && !hasMeetingContext) {
+        return Number.NEGATIVE_INFINITY;
+    }
+
     let score = 0;
 
-    if (MEETING_SOURCE_PATTERNS.some(pattern => pattern.test(name))) {
+    if (hasMeetingSource) {
         score += 100;
     }
 
-    if (MEETING_CONTEXT_PATTERNS.some(pattern => pattern.test(name))) {
+    if (hasMeetingContext) {
         score += 25;
     }
 
@@ -69,7 +78,7 @@ function pickPreferredWindowSource(sources) {
 
     const rankedWindows = windows
         .map(source => ({ source, score: scoreWindowSource(source) }))
-        .filter(entry => entry.score > 0)
+        .filter(entry => Number.isFinite(entry.score) && entry.score > 0)
         .sort((left, right) => right.score - left.score);
 
     return rankedWindows[0]?.source || null;

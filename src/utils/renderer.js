@@ -15,6 +15,10 @@ const BUFFER_SIZE = 4096; // Increased buffer size for smoother audio
 let hiddenVideo = null;
 let offscreenCanvas = null;
 let offscreenContext = null;
+const SCREEN_CAPTURE_FRAME_RATE = {
+    ideal: 15,
+    max: 30,
+};
 let currentImageQuality = 'medium'; // Store current image quality for manual screenshots
 const MAX_MANUAL_BATCH_CAPTURES = 8;
 let manualScreenshotBatch = [];
@@ -249,22 +253,49 @@ async function ensureCaptureSurfaceReady() {
         throw new Error('No media stream available');
     }
 
+    const videoTracks = mediaStream.getVideoTracks();
+    if (!videoTracks.length || videoTracks[0].readyState !== 'live') {
+        throw new Error('Screen video track is not live');
+    }
+
     if (!hiddenVideo) {
         hiddenVideo = document.createElement('video');
-        hiddenVideo.srcObject = mediaStream;
         hiddenVideo.muted = true;
         hiddenVideo.playsInline = true;
+    }
+
+    if (hiddenVideo.srcObject !== mediaStream) {
+        hiddenVideo.srcObject = mediaStream;
+    }
+
+    if (hiddenVideo.paused) {
         await hiddenVideo.play();
+    }
 
-        await new Promise(resolve => {
-            if (hiddenVideo.readyState >= 2) return resolve();
-            hiddenVideo.onloadedmetadata = () => resolve();
-        });
+    await new Promise(resolve => {
+        if (hiddenVideo.readyState >= 2 && hiddenVideo.videoWidth > 0 && hiddenVideo.videoHeight > 0) {
+            return resolve();
+        }
+        hiddenVideo.onloadedmetadata = () => resolve();
+    });
 
+    if (!offscreenCanvas) {
         offscreenCanvas = document.createElement('canvas');
-        offscreenCanvas.width = hiddenVideo.videoWidth;
-        offscreenCanvas.height = hiddenVideo.videoHeight;
+    }
+
+    if (!offscreenContext) {
         offscreenContext = offscreenCanvas.getContext('2d');
+    }
+
+    const width = hiddenVideo.videoWidth;
+    const height = hiddenVideo.videoHeight;
+    if (!width || !height) {
+        throw new Error('Capture surface has invalid dimensions');
+    }
+
+    if (offscreenCanvas.width !== width || offscreenCanvas.height !== height) {
+        offscreenCanvas.width = width;
+        offscreenCanvas.height = height;
     }
 
     if (hiddenVideo.readyState < 2) {
@@ -333,6 +364,11 @@ ipcRenderer.on('update-status', (event, status) => {
 });
 
 async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'medium') {
+    if (mediaStream || hiddenVideo || audioContext || micAudioContext) {
+        console.log('Capture already active, resetting capture resources before restart');
+        stopCapture();
+    }
+
     // Store the image quality for manual screenshots
     currentImageQuality = imageQuality;
     resetManualBatchState();
@@ -355,7 +391,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             // Get screen capture for screenshots
             mediaStream = await navigator.mediaDevices.getDisplayMedia({
                 video: {
-                    frameRate: 1,
+                    frameRate: SCREEN_CAPTURE_FRAME_RATE,
                     width: { ideal: 1920 },
                     height: { ideal: 1080 },
                 },
@@ -389,7 +425,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
                 // First try to get system audio via getDisplayMedia (works on newer browsers)
                 mediaStream = await navigator.mediaDevices.getDisplayMedia({
                     video: {
-                        frameRate: 1,
+                        frameRate: SCREEN_CAPTURE_FRAME_RATE,
                         width: { ideal: 1920 },
                         height: { ideal: 1080 },
                     },
@@ -412,7 +448,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
                 // Fallback to screen-only capture
                 mediaStream = await navigator.mediaDevices.getDisplayMedia({
                     video: {
-                        frameRate: 1,
+                        frameRate: SCREEN_CAPTURE_FRAME_RATE,
                         width: { ideal: 1920 },
                         height: { ideal: 1080 },
                     },
@@ -450,7 +486,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             // Windows - use display media with loopback for system audio
             mediaStream = await navigator.mediaDevices.getDisplayMedia({
                 video: {
-                    frameRate: 1,
+                    frameRate: SCREEN_CAPTURE_FRAME_RATE,
                     width: { ideal: 1920 },
                     height: { ideal: 1080 },
                 },
