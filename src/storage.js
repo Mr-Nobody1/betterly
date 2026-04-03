@@ -18,6 +18,12 @@ const DEFAULT_CREDENTIALS = {
 const DEFAULT_PREFERENCES = {
     customPrompt: '',
     selectedProfile: 'interview',
+    interviewSkill: 'software_engineer',
+    interviewCompany: '',
+    interviewRoleTitle: '',
+    interviewStage: '',
+    interviewFocusAreas: '',
+    interviewExtraContext: '',
     selectedLanguage: 'en-US',
     selectedScreenshotInterval: '5',
     selectedImageQuality: 'medium',

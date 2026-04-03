@@ -531,7 +531,7 @@ export class OnboardingView extends LitElement {
                         ? html`
                               <textarea
                                   class="context-textarea"
-                                  placeholder="Paste your resume, job description, or any relevant context here..."
+                                    placeholder="Paste your resume, job description, company, role title, interview stage, focus topics, or any relevant context here..."
                                   .value=${this.contextText}
                                   @input=${this.handleContextInput}
                               ></textarea>

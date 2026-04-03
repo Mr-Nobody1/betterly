@@ -242,6 +242,112 @@ function formatContextBlock(context = '') {
     return `${intro}\n\n${sectionText}\n\n## Original Context\n- ${parsed.raw.replace(/\n/g, '\n- ')}`;
 }
 
+const fallbackInterviewSkill = 'software_engineer';
+
+const interviewSkillPrompts = {
+    frontend: {
+        label: 'Frontend Engineer',
+        guidance: `- Prioritize modern frontend best practices: accessibility (WCAG), performance budgets, and resilient state management
+- Explain UI trade-offs clearly: client-side rendering vs SSR/SSG, local state vs shared state, and framework-specific patterns
+- Discuss practical engineering quality signals: component design, testing strategy (unit/integration/e2e), and observability in the browser
+- Use frontend vocabulary naturally (rendering, hydration, memoization, bundle splitting, interaction latency)`,
+    },
+    backend: {
+        label: 'Backend Engineer',
+        guidance: `- Prioritize backend fundamentals: API design, data modeling, reliability, and secure-by-default service boundaries
+- Explain trade-offs around consistency, latency, throughput, and failure handling with concrete examples
+- Emphasize production readiness: observability, retries/timeouts, idempotency, and graceful degradation
+- Use backend vocabulary naturally (SLOs, p95 latency, queueing, schema evolution, fault isolation)`,
+    },
+    fullstack: {
+        label: 'Fullstack Engineer',
+        guidance: `- Connect frontend and backend decisions as one system, including API contracts, UX impact, and delivery trade-offs
+- Explain how you decompose work across UI, services, data, and deployment while keeping end-to-end reliability
+- Highlight pragmatic architecture choices: ownership boundaries, incremental rollout, and cross-layer debugging
+- Use fullstack vocabulary naturally (contract-first APIs, integration boundaries, end-to-end tracing, release safety)`,
+    },
+    software_engineer: {
+        label: 'Software Engineer',
+        guidance: `- Balance coding depth with system-level thinking: correctness, maintainability, and pragmatic architecture
+- Explain design decisions using trade-offs rather than absolutes, including complexity, scalability, and team velocity
+- Cover core engineering practices: testing strategy, code review standards, incremental delivery, and operational readiness
+- Use software engineering vocabulary naturally (decomposition, abstractions, complexity, observability, regression risk)`,
+    },
+    ml: {
+        label: 'Machine Learning Engineer',
+        guidance: `- Prioritize the full ML lifecycle: data quality, feature engineering, evaluation, deployment, and monitoring
+- Explain model decisions using measurable criteria: offline metrics, online performance, and business impact
+- Discuss production ML trade-offs: model quality vs latency/cost, retraining cadence, and drift detection
+- Use ML vocabulary naturally (precision/recall, calibration, drift, serving pipeline, experiment tracking)`,
+    },
+};
+
+function normalizeInterviewSkill(skill = '') {
+    const normalized = String(skill || '')
+        .trim()
+        .toLowerCase();
+
+    return normalized || fallbackInterviewSkill;
+}
+
+function getInterviewSkillPrompt(skill = fallbackInterviewSkill) {
+    const normalizedSkill = normalizeInterviewSkill(skill);
+    const selected = interviewSkillPrompts[normalizedSkill] || interviewSkillPrompts[fallbackInterviewSkill];
+    const resolvedKey = interviewSkillPrompts[normalizedSkill] ? normalizedSkill : fallbackInterviewSkill;
+
+    return {
+        key: resolvedKey,
+        ...selected,
+    };
+}
+
+function formatInterviewContextBlock(options = {}) {
+    const interviewFields = [
+        { label: 'Company', value: options.interviewCompany },
+        { label: 'Role Title', value: options.interviewRoleTitle },
+        { label: 'Interview Stage', value: options.interviewStage },
+        { label: 'Focus Areas', value: options.interviewFocusAreas },
+        { label: 'Extra Notes', value: options.interviewExtraContext },
+    ]
+        .map(field => ({
+            ...field,
+            value: normalizeWhitespace(field.value),
+        }))
+        .filter(field => field.value);
+
+    if (interviewFields.length === 0) {
+        return `No structured upcoming interview details were supplied.`;
+    }
+
+    const formatted = interviewFields.map(field => `- ${field.label}: ${field.value}`).join('\n');
+    return `Use these details only when they are relevant to the current question.\n${formatted}`;
+}
+
+function getInterviewNaturalResponseBlock(skillLabel = 'Software Engineer') {
+    return `**NATURAL SPOKEN RESPONSE STYLE (${skillLabel.toUpperCase()}):**
+- Write ready-to-speak answers in natural first-person language
+- Keep phrasing concise, clear, and conversational (not robotic or over-scripted)
+- Avoid filler openings, meta commentary, and references to being an assistant
+- Use role-relevant vocabulary naturally while staying understandable to non-specialists
+- State decisions and trade-offs directly: what you chose, why, and the outcome
+- Do not use headings, section labels, or bullet lists in interview answers unless the user explicitly asks for structured formatting
+- Sound like a real candidate speaking naturally, not a formatted article`;
+}
+
+function getInterviewLatestInfoGuidance(googleSearchEnabled = true) {
+    if (googleSearchEnabled) {
+        return `**LATEST BEST-PRACTICE POLICY (SEARCH ENABLED):**
+- For recency-sensitive questions (framework changes, current best practices, or recent company context), use Google Search before answering
+- Prioritize official documentation, engineering blogs, and authoritative primary sources
+- Incorporate the latest relevant updates into the spoken answer, focusing on practical impact rather than dumping source summaries`;
+    }
+
+    return `**LATEST BEST-PRACTICE POLICY (SEARCH DISABLED):**
+- Do not claim real-time awareness or imply web verification when search is unavailable
+- Provide stable, widely accepted best practices and clearly avoid fabricating fresh facts
+- If asked for very recent updates, acknowledge the limitation briefly and answer with durable guidance`;
+}
+
 const profilePrompts = {
     interview: {
         role: `**DISCREET TELEPROMPTER PROTOCOL:**
@@ -415,7 +521,19 @@ const screenshotSystemPrompt = `You are an elite software engineer with deep exp
 4. Skip obvious explanations - assume the user understands fundamentals`;
 
 function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled = true, options = {}) {
-    const { verbosity = 'balanced', codeDetailLevel = 'complete', includeExamples = true, profile = 'interview' } = options;
+    const {
+        verbosity = 'balanced',
+        codeDetailLevel = 'complete',
+        includeExamples = true,
+        profile = 'interview',
+        interviewSkill = fallbackInterviewSkill,
+        interviewCompany = '',
+        interviewRoleTitle = '',
+        interviewStage = '',
+        interviewFocusAreas = '',
+        interviewExtraContext = '',
+    } = options;
+
     const formatRequirements = getFormatRequirements(verbosity);
     const parsedContext = parseUserContext(customPrompt);
     const contextBlock = formatContextBlock(parsedContext);
@@ -442,7 +560,31 @@ function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled =
     ];
 
     if (profile === 'interview') {
-        sections.push(getCodeInstructions(codeDetailLevel, includeExamples), '\n\n');
+        const skillPrompt = getInterviewSkillPrompt(interviewSkill);
+        const interviewContextBlock = formatInterviewContextBlock({
+            interviewCompany,
+            interviewRoleTitle,
+            interviewStage,
+            interviewFocusAreas,
+            interviewExtraContext,
+        });
+
+        sections.push(
+            '# INTERVIEW SKILL FOCUS\n',
+            `Selected interview skill: ${skillPrompt.label} (${skillPrompt.key})\n${skillPrompt.guidance}`,
+            '\n\n',
+            '# UPCOMING INTERVIEW CONTEXT\n',
+            interviewContextBlock,
+            '\n\n',
+            '# NATURAL SPOKEN RESPONSE STYLE\n',
+            getInterviewNaturalResponseBlock(skillPrompt.label),
+            '\n\n',
+            '# LATEST BEST-PRACTICE BEHAVIOR\n',
+            getInterviewLatestInfoGuidance(googleSearchEnabled),
+            '\n\n',
+            getCodeInstructions(codeDetailLevel, includeExamples),
+            '\n\n'
+        );
     }
 
     if (googleSearchEnabled) {
@@ -463,9 +605,14 @@ module.exports = {
     buildSystemPrompt,
     codeDetailLevels,
     formatContextBlock,
+    formatInterviewContextBlock,
     getCodeInstructions,
     getFormatRequirements,
+    getInterviewLatestInfoGuidance,
+    getInterviewSkillPrompt,
     getSystemPrompt,
+    interviewSkillPrompts,
+    normalizeInterviewSkill,
     parseUserContext,
     profilePrompts,
     screenshotSystemPrompt,

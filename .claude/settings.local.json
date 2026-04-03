@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm pkg:*)",
+      "Bash(node:*)",
+      "Bash(npm test:*)"
+    ]
+  }
+}

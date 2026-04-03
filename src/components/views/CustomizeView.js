@@ -572,6 +572,12 @@ export class CustomizeView extends LitElement {
         renderMode: { type: String },
         selectedModel: { type: String },
         keybindError: { type: String },
+        interviewSkill: { type: String },
+        interviewCompany: { type: String },
+        interviewRoleTitle: { type: String },
+        interviewStage: { type: String },
+        interviewFocusAreas: { type: String },
+        interviewExtraContext: { type: String },
     };
 
     constructor() {
@@ -622,6 +628,12 @@ export class CustomizeView extends LitElement {
         this.renderMode = 'streaming';
         this.selectedModel = 'flash';
         this.keybindError = '';
+        this.interviewSkill = 'software_engineer';
+        this.interviewCompany = '';
+        this.interviewRoleTitle = '';
+        this.interviewStage = '';
+        this.interviewFocusAreas = '';
+        this.interviewExtraContext = '';
 
         this._loadFromStorage();
     }
@@ -840,6 +852,12 @@ export class CustomizeView extends LitElement {
             this.includeExamples = prefs.includeExamples ?? true;
             this.renderMode = prefs.renderMode ?? 'streaming';
             this.selectedModel = prefs.selectedModel ?? 'flash';
+            this.interviewSkill = prefs.interviewSkill ?? 'software_engineer';
+            this.interviewCompany = prefs.interviewCompany ?? '';
+            this.interviewRoleTitle = prefs.interviewRoleTitle ?? '';
+            this.interviewStage = prefs.interviewStage ?? '';
+            this.interviewFocusAreas = prefs.interviewFocusAreas ?? '';
+            this.interviewExtraContext = prefs.interviewExtraContext ?? '';
 
             if (keybinds) {
                 this.keybinds = this.ensureUniqueKeybinds({ ...this.getDefaultKeybinds(), ...keybinds });
@@ -940,9 +958,54 @@ export class CustomizeView extends LitElement {
         };
     }
 
-    handleProfileSelect(e) {
+    async handleProfileSelect(e) {
         this.selectedProfile = e.target.value;
-        this.onProfileChange(this.selectedProfile);
+        await this.onProfileChange(this.selectedProfile);
+        this._notifySettingsChanged();
+    }
+
+    getInterviewSkills() {
+        return [
+            {
+                value: 'software_engineer',
+                name: 'Software Engineer',
+                description: 'Balanced coding, architecture, and delivery trade-offs',
+            },
+            {
+                value: 'frontend',
+                name: 'Frontend Engineer',
+                description: 'UI architecture, performance, accessibility, and state trade-offs',
+            },
+            {
+                value: 'backend',
+                name: 'Backend Engineer',
+                description: 'APIs, data modeling, reliability, and observability',
+            },
+            {
+                value: 'fullstack',
+                name: 'Fullstack Engineer',
+                description: 'Cross-layer decisions across UI, services, and delivery',
+            },
+            {
+                value: 'ml',
+                name: 'ML Engineer',
+                description: 'Evaluation, deployment, monitoring, and model lifecycle trade-offs',
+            },
+        ];
+    }
+
+    async handleInterviewSkillChange(e) {
+        this.interviewSkill = e.target.value;
+        await cheatingDaddy.storage.updatePreference('interviewSkill', this.interviewSkill);
+        this._notifySettingsChanged();
+        this.requestUpdate();
+    }
+
+    async handleInterviewFieldChange(key, value) {
+        this[key] = value;
+        await cheatingDaddy.storage.updatePreference(key, value);
+        this._notifySettingsChanged();
+        this.requestUpdate();
     }
 
     handleLanguageSelect(e) {
@@ -963,12 +1026,7 @@ export class CustomizeView extends LitElement {
     async handleCustomPromptInput(e) {
         this.customPrompt = e.target.value;
         await cheatingDaddy.storage.updatePreference('customPrompt', e.target.value);
-
-        // Notify backend to refresh system prompt if session is active
-        if (window.require) {
-            const { ipcRenderer } = window.require('electron');
-            ipcRenderer.invoke('update-ai-settings');
-        }
+        this._notifySettingsChanged();
     }
 
     async handleAudioModeSelect(e) {
@@ -1409,6 +1467,89 @@ export class CustomizeView extends LitElement {
         }
     }
 
+    renderInterviewProfileFields() {
+        if (this.selectedProfile !== 'interview') {
+            return '';
+        }
+
+        const interviewSkills = this.getInterviewSkills();
+        const selectedSkill = interviewSkills.find(skill => skill.value === this.interviewSkill) || interviewSkills[0];
+
+        return html`
+            <div class="form-group">
+                <label class="form-label">
+                    Interview Skill
+                    <span class="current-selection">${selectedSkill?.name || 'Software Engineer'}</span>
+                </label>
+                <select class="form-control" .value=${this.interviewSkill} @change=${this.handleInterviewSkillChange}>
+                    ${interviewSkills.map(
+                        skill => html`
+                            <option value=${skill.value} ?selected=${this.interviewSkill === skill.value}>${skill.name} - ${skill.description}</option>
+                        `
+                    )}
+                </select>
+                <div class="form-description">Align interview responses to the role you are targeting.</div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Company</label>
+                    <input
+                        class="form-control"
+                        type="text"
+                        placeholder="e.g. Stripe"
+                        .value=${this.interviewCompany}
+                        @input=${e => this.handleInterviewFieldChange('interviewCompany', e.target.value)}
+                    />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Role Title</label>
+                    <input
+                        class="form-control"
+                        type="text"
+                        placeholder="e.g. Senior Frontend Engineer"
+                        .value=${this.interviewRoleTitle}
+                        @input=${e => this.handleInterviewFieldChange('interviewRoleTitle', e.target.value)}
+                    />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Interview Stage</label>
+                <input
+                    class="form-control"
+                    type="text"
+                    placeholder="e.g. System design round"
+                    .value=${this.interviewStage}
+                    @input=${e => this.handleInterviewFieldChange('interviewStage', e.target.value)}
+                />
+                <div class="form-description">Mention if this is recruiter, coding, system design, panel, or final round.</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Focus Areas</label>
+                <input
+                    class="form-control"
+                    type="text"
+                    placeholder="e.g. React performance, API design, leadership"
+                    .value=${this.interviewFocusAreas}
+                    @input=${e => this.handleInterviewFieldChange('interviewFocusAreas', e.target.value)}
+                />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Extra Interview Notes</label>
+                <textarea
+                    class="form-control"
+                    placeholder="Anything specific to this interview: products, interviewer background, priorities, constraints..."
+                    .value=${this.interviewExtraContext}
+                    @input=${e => this.handleInterviewFieldChange('interviewExtraContext', e.target.value)}
+                ></textarea>
+                <div class="form-description">These notes are additive and separate from your general custom instructions below.</div>
+            </div>
+        `;
+    }
+
     async handleRenderModeChange(e) {
         this.renderMode = e.target.value;
         await cheatingDaddy.storage.updatePreference('renderMode', this.renderMode);
@@ -1578,6 +1719,8 @@ export class CustomizeView extends LitElement {
                             )}
                         </select>
                     </div>
+
+                    ${this.renderInterviewProfileFields()}
 
                     <div class="form-group expand">
                         <label class="form-label">Custom AI Instructions</label>

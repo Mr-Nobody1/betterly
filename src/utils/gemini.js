@@ -30,6 +30,12 @@ let currentSettings = {
     codeDetailLevel: 'complete',
     includeExamples: true,
     googleSearchEnabled: true,
+    interviewSkill: 'software_engineer',
+    interviewCompany: '',
+    interviewRoleTitle: '',
+    interviewStage: '',
+    interviewFocusAreas: '',
+    interviewExtraContext: '',
 };
 
 function formatSpeakerResults(results) {
@@ -228,6 +234,17 @@ function getCurrentSessionData() {
     };
 }
 
+function getInterviewPromptOptions(preferences = {}) {
+    return {
+        interviewSkill: preferences.interviewSkill ?? 'software_engineer',
+        interviewCompany: preferences.interviewCompany ?? '',
+        interviewRoleTitle: preferences.interviewRoleTitle ?? '',
+        interviewStage: preferences.interviewStage ?? '',
+        interviewFocusAreas: preferences.interviewFocusAreas ?? '',
+        interviewExtraContext: preferences.interviewExtraContext ?? '',
+    };
+}
+
 async function getEnabledTools() {
     const tools = [];
 
@@ -323,6 +340,8 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
     // Get enabled tools first to determine Google Search status
     const enabledTools = await getEnabledTools();
     const googleSearchEnabled = enabledTools.some(tool => tool.googleSearch);
+    const preferences = getPreferences();
+    const interviewPromptOptions = getInterviewPromptOptions(preferences);
 
     // Get response quality settings
     currentSettings = {
@@ -330,6 +349,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
         codeDetailLevel: getStoredSetting('codeDetailLevel', 'complete'),
         includeExamples: getStoredSetting('includeExamples', true),
         googleSearchEnabled: googleSearchEnabled,
+        ...interviewPromptOptions,
     };
 
     console.log('Response quality settings:', currentSettings);
@@ -338,6 +358,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
         verbosity: currentSettings.verbosity,
         codeDetailLevel: currentSettings.codeDetailLevel,
         includeExamples: currentSettings.includeExamples,
+        ...interviewPromptOptions,
     });
 
     currentProfile = profile;
@@ -688,11 +709,13 @@ async function sendTextToGeminiHttp(text) {
         const includeExamples = normalizeBoolean(preferences.includeExamples, true);
         const profile = preferences.selectedProfile ?? 'interview';
         const customPrompt = preferences.customPrompt ?? '';
+        const interviewPromptOptions = getInterviewPromptOptions(preferences);
 
         const systemPrompt = getSystemPrompt(profile, customPrompt, googleSearchEnabled, {
             verbosity,
             codeDetailLevel,
             includeExamples,
+            ...interviewPromptOptions,
         });
 
         const contextualizedText = buildHttpMessageWithMemory(text);
@@ -1169,11 +1192,13 @@ async function refreshSystemPrompt(geminiSessionRef) {
 
     // Get latest preferences
     const preferences = getPreferences();
+    const interviewPromptOptions = getInterviewPromptOptions(preferences);
     currentSettings = {
         verbosity: preferences.responseVerbosity || 'balanced',
         codeDetailLevel: preferences.codeDetailLevel || 'complete',
         includeExamples: normalizeBoolean(preferences.includeExamples, true),
         googleSearchEnabled: normalizeBoolean(preferences.googleSearchEnabled, true),
+        ...interviewPromptOptions,
     };
 
     const profile = preferences.selectedProfile || 'interview';
@@ -1187,6 +1212,7 @@ async function refreshSystemPrompt(geminiSessionRef) {
         verbosity: currentSettings.verbosity,
         codeDetailLevel: currentSettings.codeDetailLevel,
         includeExamples: currentSettings.includeExamples,
+        ...interviewPromptOptions,
     });
 
     console.log('--- NEW SYSTEM INSTRUCTION (SENT TO MODEL) ---');
@@ -1219,6 +1245,7 @@ module.exports = {
     initializeGeminiSession,
     getEnabledTools,
     getStoredSetting,
+    getInterviewPromptOptions,
     sendToRenderer,
     initializeNewSession,
     saveConversationTurn,
