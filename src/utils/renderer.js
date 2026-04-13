@@ -651,20 +651,54 @@ async function captureScreenshot(imageQuality = 'medium', isManual = false) {
     }
 }
 
-const MANUAL_SCREENSHOT_PROMPT = `Help me on this page, give me the answer no bs, complete answer.
+const DEFAULT_SCREENSHOT_PROMPT = `Help me on this page, give me the answer no bs, complete answer.
 So if its a code question, give me the approach in few bullet points, then the entire code. Also if theres anything else i need to know, tell me.
 If its a question about the website, give me the answer no bs, complete answer.
 If its a mcq question, give me the answer no bs, complete answer.`;
 
-const MULTI_SCREENSHOT_PROMPT = `${MANUAL_SCREENSHOT_PROMPT}
+const SCREENSHOT_PROMPTS_BY_PROFILE = {
+    coding_challenge: `Analyze the visible assignment, solution, or code for an AI-assisted coding interview.
+Do NOT write a brand-new solution unless I explicitly ask for code.
+I want talking points I can say out loud about the code I am showing.
+
+Return:
+1. What To Say: short first-person points I can speak immediately
+2. Strengths To Mention
+3. Issues / Risks To Mention
+4. Follow-Up AI Prompt: one prompt I can paste into chat to get a better analysis of this exact code without asking for a rewrite
+
+Also mention how I can describe my AI usage, including what I accepted, what I rejected, and why.`,
+    code_review: `Review the visible code like I am in a code-review interview.
+Do NOT rewrite the module unless I explicitly ask for code.
+I want concise talking points I can say out loud.
+
+Return:
+1. What To Say: short first-person review commentary
+2. Top Issues: prioritized flaws or risks with short reasoning
+3. Strengths: positive design choices worth mentioning
+4. Follow-Up AI Prompt: one prompt I can paste into chat to deepen the review of this exact code without asking for a rewrite
+
+Anchor everything to the code that is visible in the screenshot.`,
+};
+
+function getScreenshotPromptForProfile(profile, isMultiCapture = false) {
+    const basePrompt = SCREENSHOT_PROMPTS_BY_PROFILE[profile] || DEFAULT_SCREENSHOT_PROMPT;
+
+    if (!isMultiCapture) {
+        return basePrompt;
+    }
+
+    return `${basePrompt}
 
 You will receive a sequence of screenshots labeled S1, S2, S3...
 Use the full sequence as one problem, reason across all screenshots, and give one final complete answer.
 When useful, reference the specific screenshot label (S1/S2/...) while answering.`;
+}
 
-async function buildImagePrompt(basePrompt) {
+async function buildImagePrompt(isMultiCapture = false) {
     const prefs = await storage.getPreferences();
     preferencesCache = prefs;
+    const basePrompt = getScreenshotPromptForProfile(prefs.selectedProfile, isMultiCapture);
     const customPrompt = (prefs.customPrompt || '').trim();
 
     if (!customPrompt) {
@@ -694,7 +728,7 @@ async function captureManualScreenshot(imageQuality = null) {
             type: 'single',
             timestamp,
         });
-        const prompt = await buildImagePrompt(MANUAL_SCREENSHOT_PROMPT);
+        const prompt = await buildImagePrompt(false);
         const result = await ipcRenderer.invoke('send-image-content', {
             data: base64data,
             prompt: prompt,
@@ -779,7 +813,7 @@ async function sendBatchScreenshots() {
     updateMultiCaptureState(`Sending ${queuedLabels.join(', ')} as one prompt...`);
 
     try {
-        const prompt = await buildImagePrompt(MULTI_SCREENSHOT_PROMPT);
+        const prompt = await buildImagePrompt(true);
         const result = await ipcRenderer.invoke('send-multi-image-content', {
             images: queuedImages,
             prompt: prompt,

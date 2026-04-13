@@ -867,6 +867,16 @@ export class CustomizeView extends LitElement {
                 description: 'Get help with answering interview questions',
             },
             {
+                value: 'coding_challenge',
+                name: 'Coding Challenge',
+                description: 'Talking points for explaining an existing solution, AI usage, trade-offs, and next steps',
+            },
+            {
+                value: 'code_review',
+                name: 'Code Review',
+                description: 'Talking points for strengths, flaws, risks, and follow-up review prompts',
+            },
+            {
                 value: 'sales',
                 name: 'Sales Call',
                 description: 'Assist with sales conversations and objection handling',
@@ -932,6 +942,8 @@ export class CustomizeView extends LitElement {
     getProfileNames() {
         return {
             interview: 'Job Interview',
+            coding_challenge: 'Coding Challenge',
+            code_review: 'Code Review',
             sales: 'Sales Call',
             meeting: 'Business Meeting',
             presentation: 'Presentation',
