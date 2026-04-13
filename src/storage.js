@@ -25,7 +25,7 @@ const DEFAULT_PREFERENCES = {
     audioMode: 'speaker_only',
     fontSize: 'medium',
     backgroundTransparency: 0.8,
-    googleSearchEnabled: false,
+    googleSearchEnabled: true,
     // Response Quality Settings (Phase 1)
     responseVerbosity: 'balanced', // 'concise' | 'balanced' | 'detailed'
     codeDetailLevel: 'complete', // 'logic' | 'snippets' | 'complete'
