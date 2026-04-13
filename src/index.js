@@ -10,6 +10,12 @@ const storage = require('./storage');
 const geminiSessionRef = { current: null };
 let mainWindow = null;
 
+if (process.platform === 'win32') {
+    // Suppress noisy Chromium capture logs such as wgc_capture_session frame warnings.
+    app.commandLine.appendSwitch('disable-logging');
+    app.commandLine.appendSwitch('log-level', '3');
+}
+
 function createMainWindow() {
     mainWindow = createWindow(sendToRenderer, geminiSessionRef);
     return mainWindow;
@@ -217,6 +223,25 @@ function setupStorageIpcHandlers() {
             return { success: true, data: storage.getTodayLimits() };
         } catch (error) {
             console.error('Error getting today limits:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // ============ SCREENSHOTS ============
+    ipcMain.handle('storage:save-screenshot-image', async (event, payload) => {
+        try {
+            return storage.saveScreenshotImage(payload || {});
+        } catch (error) {
+            console.error('Error saving screenshot image:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('storage:save-screenshot-log', async (event, payload) => {
+        try {
+            return storage.saveScreenshotLog(payload || {});
+        } catch (error) {
+            console.error('Error saving screenshot log:', error);
             return { success: false, error: error.message };
         }
     });

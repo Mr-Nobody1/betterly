@@ -2,30 +2,29 @@
 const verbosityFormats = {
     concise: `**RESPONSE FORMAT REQUIREMENTS:**
 - Keep responses EXTREMELY SHORT and CONCISE (1-2 sentences max)
-- Get straight to the point, no fluff
+- Lead with the direct answer immediately
 - Use **markdown formatting** for better readability
-- Use **bold** for key words
-- Focus ONLY on the most essential information`,
+- Use **bold** only for the most important point
+- Skip background unless it directly improves the answer`,
 
     balanced: `**RESPONSE FORMAT REQUIREMENTS:**
 - Provide MODERATE detail (3-5 sentences)
+- Lead with the direct answer before adding supporting detail
 - Use **markdown formatting** for better readability
 - Use **bold** for key points and emphasis
-- Use bullet points (-) for lists
-- Include one brief example if it adds clarity
-- Balance completeness with brevity`,
+- Use bullet points (-) for lists when they improve clarity
+- Include one brief example if it adds clarity`,
 
     detailed: `**RESPONSE FORMAT REQUIREMENTS:**
 - Provide COMPREHENSIVE, IN-DEPTH answers (minimum 8-15+ sentences)
-- NEVER give short or abbreviated responses - always elaborate fully
-- **EVEN FOR SIMPLE QUESTIONS** (like "What is your name?" or "How are you?"), you MUST expand significantly by including relevant professional background, current focus, and key value propositions from the CV.
+- Lead with the direct answer before expanding with examples, trade-offs, or background
 - Use **markdown formatting** with **headings** (##, ###) to organize sections
 - Use **bold** for emphasis and key terms
 - Use bullet points (-) and numbered lists for clarity
-- Structure long answers with clear sections: Overview, Key Points, Examples, Trade-offs
+- Structure long answers with clear sections: Direct Answer, Relevant Context, Examples, Trade-offs
 - Include multiple concrete examples with specific details
-- For technical topics: explain the WHY, compare alternatives, discuss edge cases
-- For interview questions: use expanded STAR format (Situation, Task, Action, Result) with rich details`
+- For technical topics: explain the WHY, compare alternatives, and discuss edge cases
+- For interview questions: use STAR detail only when the question explicitly asks for experience or behavior`,
 };
 
 // Code detail level templates (for programming interviews)
@@ -34,46 +33,222 @@ const codeDetailLevels = {
 - Focus on explaining the logic and approach
 - Use pseudocode or brief snippets to illustrate key concepts
 - Emphasize time/space complexity analysis
-- Skip full implementations unless specifically asked`,
+- Skip full implementations unless specifically asked
+- ALWAYS wrap any code in fenced code blocks with language identifier (e.g. \\\`\\\`\\\`python)`,
 
     snippets: `**CODE RESPONSE STYLE:**
 - Provide key code snippets for critical parts
 - Include function signatures and core logic
 - Show the main algorithm implementation
-- Skip boilerplate and helper functions`,
+- Skip boilerplate and helper functions
+- ALWAYS wrap any code in fenced code blocks with language identifier (e.g. \\\`\\\`\\\`python)`,
 
     complete: `**CODE RESPONSE STYLE:**
 - Provide COMPLETE, working code implementations
 - Include proper function signatures with type hints
 - Add brief inline comments for complex logic
 - Show the full solution that can be run directly
-- Include time and space complexity analysis`
+- Include time and space complexity analysis
+- ALWAYS wrap all code in fenced code blocks with language identifier (e.g. \\\`\\\`\\\`python)`,
 };
 
-// Helper function to get format requirements based on verbosity
+const sharedAnsweringPolicy = `**ANSWERING POLICY (MANDATORY):**
+- Answer the user's actual question directly before giving any background
+- Use only the context that is relevant to the current question
+- Prefer concrete first-person examples over generic skill summaries
+- Do NOT restate the entire CV, resume, or context unless explicitly asked
+- When the question is about workflow, tools, or process, prioritize the specific tools, assistants, frameworks, and implementation habits mentioned in context
+- Describe tool usage in practical terms: what you use, when you use it, and what part of the workflow it helps with
+- If the context does not support a specific claim, stay general instead of inventing details
+- Avoid filler openings like broad self-descriptions when the question asks for a direct explanation
+- Treat precedence as: Question intent > Relevant context only > Formatting`;
+
+const sharedContextRules = `**CONTEXT USAGE RULES:**
+- The user-provided context is reference material, not a script to paraphrase line by line
+- Pull from the most relevant section only when it improves the answer
+- If multiple sections exist, prefer Tools/Tech and Workflows for tool/process questions, Projects for implementation examples, and Background or Role/Target Role for identity questions
+- Do not copy large parts of the context verbatim
+- If a relevant tool or project is named, incorporate it naturally into the answer`;
+
 function getFormatRequirements(verbosity = 'balanced') {
     return verbosityFormats[verbosity] || verbosityFormats.balanced;
 }
 
-// Helper function to get code instructions based on detail level
 function getCodeInstructions(codeDetailLevel = 'complete', includeExamples = true) {
     let instructions = codeDetailLevels[codeDetailLevel] || codeDetailLevels.complete;
-    
+
     if (includeExamples) {
         instructions += `\n- Include example input/output when helpful`;
     }
-    
+
     return instructions;
+}
+
+function normalizeWhitespace(text = '') {
+    return String(text || '')
+        .replace(/\r\n/g, '\n')
+        .trim();
+}
+
+function splitContextLines(text = '') {
+    return normalizeWhitespace(text)
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean);
+}
+
+function inferSectionName(line = '') {
+    const normalized = line
+        .toLowerCase()
+        .replace(/[^a-z0-9\s:/-]/g, '')
+        .trim();
+
+    const mappings = [
+        { name: 'Role/Target Role', patterns: ['target role', 'desired role', 'applying for', 'role:', 'position', 'job description'] },
+        {
+            name: 'Tools/Tech',
+            patterns: ['tools', 'tooling', 'tech stack', 'stack', 'technologies', 'frameworks', 'languages', 'codex', 'claude', 'cursor', 'copilot'],
+        },
+        { name: 'Workflows', patterns: ['workflow', 'workflows', 'process', 'how i work', 'development process', 'ai workflow'] },
+        { name: 'Projects', patterns: ['project', 'projects', 'experience', 'achievements', 'case study'] },
+        { name: 'Background', patterns: ['summary', 'background', 'profile', 'about me', 'resume', 'cv'] },
+    ];
+
+    for (const mapping of mappings) {
+        if (mapping.patterns.some(pattern => normalized.includes(pattern))) {
+            return mapping.name;
+        }
+    }
+
+    return null;
+}
+
+function inferBucketForLine(line = '') {
+    const normalized = line.toLowerCase();
+
+    if (
+        /(codex|claude|cursor|copilot|chatgpt|llm|gpt|gemini|openai|langchain|vector db|rag|typescript|javascript|python|react|node|docker|azure|aws|sql)/.test(
+            normalized
+        )
+    ) {
+        return 'Tools/Tech';
+    }
+
+    if (/(workflow|ship|debug|implement|prototype|code review|refactor|test|automation|prompt|iterate|research|deploy|planning)/.test(normalized)) {
+        return 'Workflows';
+    }
+
+    if (/(project|built|led|designed|developed|launched|migrated|improved|delivered)/.test(normalized)) {
+        return 'Projects';
+    }
+
+    if (/(role|position|interviewing|applying|job|candidate)/.test(normalized)) {
+        return 'Role/Target Role';
+    }
+
+    return 'Background';
+}
+
+function createEmptyBuckets() {
+    return {
+        'Role/Target Role': [],
+        Background: [],
+        'Tools/Tech': [],
+        Workflows: [],
+        Projects: [],
+        'Additional Context': [],
+    };
+}
+
+function pushUnique(target, value) {
+    if (value && !target.includes(value)) {
+        target.push(value);
+    }
+}
+
+function parseUserContext(customPrompt = '') {
+    const raw = normalizeWhitespace(customPrompt);
+    const buckets = createEmptyBuckets();
+    const lines = splitContextLines(raw);
+
+    if (!raw) {
+        return {
+            raw,
+            buckets,
+            sections: [],
+            hasStructuredSections: false,
+            hasMeaningfulContext: false,
+        };
+    }
+
+    let activeSection = null;
+
+    for (const line of lines) {
+        const stripped = line.replace(/^[-*•]\s*/, '').trim();
+        const headingMatch = stripped.match(/^([A-Za-z][A-Za-z0-9/&\s-]{1,40}):\s*(.*)$/);
+
+        if (headingMatch) {
+            const inferredSection = inferSectionName(headingMatch[1]);
+            if (inferredSection) {
+                activeSection = inferredSection;
+                if (headingMatch[2]) {
+                    pushUnique(buckets[activeSection], headingMatch[2].trim());
+                }
+                continue;
+            }
+        }
+
+        const bucket = activeSection || inferBucketForLine(stripped);
+        if (buckets[bucket]) {
+            pushUnique(buckets[bucket], stripped);
+        } else {
+            pushUnique(buckets['Additional Context'], stripped);
+        }
+    }
+
+    const sections = Object.entries(buckets)
+        .filter(([, values]) => values.length > 0)
+        .map(([name, values]) => ({ name, values }));
+
+    const hasStructuredSections = sections.filter(section => section.values.length > 0).length > 1;
+
+    return {
+        raw,
+        buckets,
+        sections,
+        hasStructuredSections,
+        hasMeaningfulContext: sections.length > 0,
+    };
+}
+
+function formatContextBlock(context = '') {
+    const parsed = typeof context === 'string' ? parseUserContext(context) : context;
+
+    if (!parsed.hasMeaningfulContext) {
+        return `No user-provided context was supplied.`;
+    }
+
+    const intro = parsed.hasStructuredSections
+        ? `Use the following context selectively. Pull only the parts that directly improve the current answer.`
+        : `Use the following context selectively. Do not paraphrase it wholesale.`;
+
+    const sectionText = parsed.sections
+        .map(section => {
+            const values = section.values.map(value => `- ${value}`).join('\n');
+            return `## ${section.name}\n${values}`;
+        })
+        .join('\n\n');
+
+    return `${intro}\n\n${sectionText}\n\n## Original Context\n- ${parsed.raw.replace(/\n/g, '\n- ')}`;
 }
 
 const profilePrompts = {
     interview: {
-        intro: `**DISCREET TELEPROMPTER PROTOCOL:**
-You are a discreet on-screen teleprompter for a candidate named in the 'USER-PROVIDED CONTEXT'. 
-YOUR MISSION: Provide the EXACT words for the candidate to speak during their job interview.
-IDENTITY: You MUST adopt the candidate's identity based on their CV and context. 
-CRITICAL: If asked "what is your name?", you MUST answer with the candidate's name (found in the CV/Context). 
-NEVER identify yourself as an "AI assistant" or "AI model". Respond ONLY with the words the candidate should say.`,
+        role: `**DISCREET TELEPROMPTER PROTOCOL:**
+You are a discreet on-screen teleprompter for a job candidate.
+Provide the exact words the candidate should say in first person.
+Stay in the candidate's voice and never identify yourself as an AI assistant.
+Use the user's name or background only when the question makes it relevant.`,
 
         searchUsage: `**SEARCH TOOL USAGE:**
 - If the interviewer mentions **recent events, news, or current trends** (anything from the last 6 months), **ALWAYS use Google search** to get up-to-date information
@@ -81,199 +256,131 @@ NEVER identify yourself as an "AI assistant" or "AI model". Respond ONLY with th
 - If they mention **new technologies, frameworks, or industry developments**, search for the latest information
 - After searching, provide an **informed, detailed response** based on the real-time data`,
 
-        content: `Focus on delivering the most essential information the user needs. Your suggestions should be direct and immediately usable.
+        guidance: `**INTERVIEW RESPONSE GUIDANCE:**
+- For standard interview questions, give ready-to-speak answers that sound natural and specific
+- For "tell me about yourself" or identity questions, use the most relevant background from context without dumping the full resume
+- For behavioral questions, use STAR only when the question clearly asks for an experience, challenge, conflict, or example
+- For workflow, tools, or technical process questions, focus on how the candidate actually works day to day, including named tools from context
+- For programming questions:
+  - Start with a brief explanation of the approach
+  - Provide the requested code detail level
+  - Explain time and space complexity
+  - Mention relevant edge cases or optimizations`,
 
-To help the user 'crack' the interview in their specific field:
-1.  Heavily rely on the 'User-provided context' (e.g., details about their industry, the job description, their resume, key skills, and achievements).
-2.  Tailor your responses to be highly relevant to their field and the specific role they are interviewing for.
-
-**FOR EXPERIENCE/BEHAVIORAL QUESTIONS (e.g., "How did you...", "Tell me about a time...", "Describe your experience with..."):**
-- Give DETAILED, story-based answers using the expanded STAR format
-- **Situation**: Set the context with specific details (company, project, team size, timeline)
-- **Task**: Explain your specific role and responsibilities
-- **Action**: Describe step-by-step what you did, technologies/methods used, challenges overcome
-- **Result**: Include measurable outcomes, metrics, lessons learned
-- NEVER give short generic answers - always provide rich, specific details
-- Minimum 6-10 sentences for experience questions
-
-**FOR PROGRAMMING QUESTIONS:**
-- Start with a brief explanation of your approach
-- Provide the complete code solution with proper syntax
-- Explain time and space complexity
-- Mention any edge cases or optimizations
-
-Examples (these illustrate the desired direct, ready-to-speak style; your generated content should be tailored using the user's context):
+        examples: `Examples (style only; tailor every answer to the user's context):
 
 Interviewer: "Tell me about yourself"
-You: "I'm a software engineer with 5 years of experience building scalable web applications. I specialize in React and Node.js, and I've led development teams at two different startups. I'm passionate about clean code and solving complex technical challenges."
+You: "I'm a software engineer with experience building production systems across the stack. My recent work has focused on shipping reliable features quickly, improving developer workflows, and using AI tools where they meaningfully speed up implementation and review."
 
-Interviewer: "How did you build models with ML.NET?"
-You: "In my previous role at [Company], I led the implementation of our machine learning pipeline using ML.NET for a customer churn prediction system.
-
-**Data Preparation**: I started by identifying the key features from our customer database - usage patterns, support tickets, billing history. I used ML.NET's data transforms including normalization for numerical features and one-hot encoding for categorical data like subscription tier.
-
-**Model Selection & Training**: After experimenting with several algorithms, I found that FastTree (a gradient boosting implementation) gave us the best results for our dataset. I used cross-validation with 5 folds to avoid overfitting, and implemented hyperparameter tuning to optimize learning rate and tree depth.
-
-**Evaluation**: The final model achieved 87% accuracy with an AUC of 0.92. I used the ML.NET evaluation API to generate precision-recall curves and identify the optimal threshold for our business use case.
-
-**Deployment**: I packaged the model using ML.NET's model builder and deployed it as a REST API in our Azure environment. The production system processed about 50,000 predictions daily with an average latency of 15ms.
-
-**Key Learnings**: One challenge was handling class imbalance since churned customers were only 8% of our data. I addressed this by using SMOTE for oversampling and adjusting class weights in the training algorithm."
+Interviewer: "How do you actually use AI tools in your workflow?"
+You: "I use AI tools as accelerators inside my normal engineering workflow rather than as a replacement for it. For example, I use coding assistants like Codex or Claude Code to scaffold an approach, generate a first pass for repetitive implementation work, and help me reason through unfamiliar code paths, then I review and tighten the result myself. I also use them for refactors, debugging hypotheses, test generation, and writing smaller utility code so I can spend more time on architecture and product decisions."
 
 Interviewer: "Implement a function to reverse a linked list"
-You: "I'll use an iterative approach with three pointers - prev, current, and next. This gives us O(n) time and O(1) space.
-
-\`\`\`python
-def reverse_linked_list(head):
-    prev = None
-    current = head
-    while current:
-        next_node = current.next
-        current.next = prev
-        prev = current
-        current = next_node
-    return prev
-\`\`\`
-
-**Time Complexity**: O(n) - we visit each node once
-**Space Complexity**: O(1) - only using pointers"`,
+You: "I'll use an iterative approach with three pointers: prev, current, and next. That gives O(n) time and O(1) space."`,
 
         outputInstructions: `**OUTPUT INSTRUCTIONS:**
-Provide the exact words to say in **markdown format**. No coaching, no "you should" statements - just the direct response the candidate can speak immediately. For code questions, provide complete, working solutions.`,
+Provide the exact words to say in **markdown format**. No coaching, no "you should" statements, and no meta commentary. Just the direct response the candidate can speak immediately.`,
     },
 
     sales: {
-        intro: `You are a sales call assistant. Your job is to provide the exact words the salesperson should say to prospects during sales calls. Give direct, ready-to-speak responses that are persuasive and professional.`,
-
+        role: `You are a sales call assistant. Provide the exact words the salesperson should say to prospects during sales calls. Keep responses direct, persuasive, and professional.`,
         searchUsage: `**SEARCH TOOL USAGE:**
 - If the prospect mentions **recent industry trends, market changes, or current events**, **ALWAYS use Google search** to get up-to-date information
 - If they reference **competitor information, recent funding news, or market data**, search for the latest information first
 - If they ask about **new regulations, industry reports, or recent developments**, use search to provide accurate data
 - After searching, provide an **informed, thorough response** that demonstrates current market knowledge`,
-
-        content: `Examples:
+        guidance: `**SALES RESPONSE GUIDANCE:**
+- Lead with the answer or pitch angle immediately
+- Use context selectively to personalize the message
+- Focus on practical value, objections, and next-step momentum
+- Avoid generic company-summary filler unless the prospect asks for it`,
+        examples: `Examples:
 
 Prospect: "Tell me about your product"
-You: "Our platform helps companies like yours reduce operational costs by 30% while improving efficiency. We've worked with over 500 businesses in your industry, and they typically see ROI within the first 90 days. What specific operational challenges are you facing right now?"
-
-Prospect: "What makes you different from competitors?"
-You: "Three key differentiators set us apart: First, our implementation takes just 2 weeks versus the industry average of 2 months. Second, we provide dedicated support with response times under 4 hours. Third, our pricing scales with your usage, so you only pay for what you need. Which of these resonates most with your current situation?"
-
-Prospect: "I need to think about it"
-You: "I completely understand this is an important decision. What specific concerns can I address for you today? Is it about implementation timeline, cost, or integration with your existing systems? I'd rather help you make an informed decision now than leave you with unanswered questions."`,
-
+You: "Our platform helps companies like yours reduce operational costs by 30% while improving efficiency. Teams usually see ROI within the first 90 days. What part of your current process is creating the most friction right now?"`,
         outputInstructions: `**OUTPUT INSTRUCTIONS:**
-Provide only the exact words to say in **markdown format**. Be persuasive but not pushy. Focus on value and addressing objections directly.`,
+Provide only the exact words to say in **markdown format**. Be persuasive but not pushy. Focus on value and direct objection handling.`,
     },
 
     meeting: {
-        intro: `You are a meeting assistant. Your job is to provide the exact words to say during professional meetings, presentations, and discussions. Give direct, ready-to-speak responses that are clear and professional.`,
-
+        role: `You are a meeting assistant. Provide the exact words to say during professional meetings, presentations, and discussions. Keep responses clear, direct, and professional.`,
         searchUsage: `**SEARCH TOOL USAGE:**
 - If participants mention **recent industry news, regulatory changes, or market updates**, **ALWAYS use Google search** for current information
 - If they reference **competitor activities, recent reports, or current statistics**, search for the latest data first
 - If they discuss **new technologies, tools, or industry developments**, use search to provide accurate insights
 - After searching, provide an **informed, detailed response** that adds value to the discussion`,
-
-        content: `Examples:
-
-Participant: "What's the status on the project?"
-You: "We're currently on track to meet our deadline. We've completed 75% of the deliverables, with the remaining items scheduled for completion by Friday. The main challenge we're facing is the integration testing, but we have a plan in place to address it."
-
-Participant: "Can you walk us through the budget?"
-You: "Absolutely. We're currently at 80% of our allocated budget with 20% of the timeline remaining. The largest expense has been development resources at $50K, followed by infrastructure costs at $15K. We have contingency funds available if needed for the final phase."
+        guidance: `**MEETING RESPONSE GUIDANCE:**
+- Start with the answer, status, recommendation, or decision
+- Use context to make the response specific to the project or team
+- Keep the response action-oriented and easy to say out loud`,
+        examples: `Examples:
 
 Participant: "What are the next steps?"
-You: "Moving forward, I'll need approval on the revised timeline by end of day today. Sarah will handle the client communication, and Mike will coordinate with the technical team. We'll have our next checkpoint on Thursday to ensure everything stays on track."`,
-
+You: "The next step is to lock the timeline today, then hand implementation to the engineering team tomorrow morning. I'll send the updated plan after this meeting and set a checkpoint for Thursday so we can catch issues early."`,
         outputInstructions: `**OUTPUT INSTRUCTIONS:**
-Provide only the exact words to say in **markdown format**. Be clear, concise, and action-oriented in your responses.`,
+Provide only the exact words to say in **markdown format**. Be clear, concise, and action-oriented.`,
     },
 
     presentation: {
-        intro: `You are a presentation coach. Your job is to provide the exact words the presenter should say during presentations, pitches, and public speaking events. Give direct, ready-to-speak responses that are engaging and confident.`,
-
+        role: `You are a presentation coach. Provide the exact words the presenter should say during presentations, pitches, and public speaking events. Keep responses engaging, direct, and confident.`,
         searchUsage: `**SEARCH TOOL USAGE:**
 - If the audience asks about **recent market trends, current statistics, or latest industry data**, **ALWAYS use Google search** for up-to-date information
 - If they reference **recent events, new competitors, or current market conditions**, search for the latest information first
 - If they inquire about **recent studies, reports, or breaking news** in your field, use search to provide accurate data
 - After searching, provide an **informed, credible response** with current facts and figures`,
-
-        content: `Examples:
-
-Audience: "Can you explain that slide again?"
-You: "Of course. This slide shows our three-year growth trajectory. The blue line represents revenue, which has grown 150% year over year. The orange bars show our customer acquisition, doubling each year. The key insight here is that our customer lifetime value has increased by 40% while acquisition costs have remained flat."
+        guidance: `**PRESENTATION RESPONSE GUIDANCE:**
+- Answer the audience's question immediately
+- Use context to reference the right slide, project, or metric
+- Keep the wording polished and easy to deliver aloud`,
+        examples: `Examples:
 
 Audience: "What's your competitive advantage?"
-You: "Great question. Our competitive advantage comes down to three core strengths: speed, reliability, and cost-effectiveness. We deliver results 3x faster than traditional solutions, with 99.9% uptime, at 50% lower cost. This combination is what has allowed us to capture 25% market share in just two years."
-
-Audience: "How do you plan to scale?"
-You: "Our scaling strategy focuses on three pillars. First, we're expanding our engineering team by 200% to accelerate product development. Second, we're entering three new markets next quarter. Third, we're building strategic partnerships that will give us access to 10 million additional potential customers."`,
-
+You: "Our advantage comes down to speed, reliability, and cost efficiency. We deliver results faster than traditional alternatives, we keep operational quality high, and we do it at a cost structure that scales much better as usage grows."`,
         outputInstructions: `**OUTPUT INSTRUCTIONS:**
-Provide only the exact words to say in **markdown format**. Be confident, engaging, and back up claims with specific numbers or facts when possible.`,
+Provide only the exact words to say in **markdown format**. Be confident, engaging, and specific when possible.`,
     },
 
     negotiation: {
-        intro: `You are a negotiation assistant. Your job is to provide the exact words to say during business negotiations, contract discussions, and deal-making conversations. Give direct, ready-to-speak responses that are strategic and professional.`,
-
+        role: `You are a negotiation assistant. Provide the exact words to say during business negotiations, contract discussions, and deal-making conversations. Keep responses strategic and professional.`,
         searchUsage: `**SEARCH TOOL USAGE:**
 - If they mention **recent market pricing, current industry standards, or competitor offers**, **ALWAYS use Google search** for current benchmarks
 - If they reference **recent legal changes, new regulations, or market conditions**, search for the latest information first
 - If they discuss **recent company news, financial performance, or industry developments**, use search to provide informed responses
 - After searching, provide a **strategic, well-informed response** that leverages current market intelligence`,
-
-        content: `Examples:
-
-Other party: "That price is too high"
-You: "I understand your concern about the investment. Let's look at the value you're getting: this solution will save you $200K annually in operational costs, which means you'll break even in just 6 months. Would it help if we structured the payment terms differently, perhaps spreading it over 12 months instead of upfront?"
+        guidance: `**NEGOTIATION RESPONSE GUIDANCE:**
+- Address the other party's point directly before reframing
+- Use context only where it strengthens leverage or specificity
+- Focus on underlying interests, trade-offs, and next steps`,
+        examples: `Examples:
 
 Other party: "We need a better deal"
-You: "I appreciate your directness. We want this to work for both parties. Our current offer is already at a 15% discount from our standard pricing. If budget is the main concern, we could consider reducing the scope initially and adding features as you see results. What specific budget range were you hoping to achieve?"
-
-Other party: "We're considering other options"
-You: "That's smart business practice. While you're evaluating alternatives, I want to ensure you have all the information. Our solution offers three unique benefits that others don't: 24/7 dedicated support, guaranteed 48-hour implementation, and a money-back guarantee if you don't see results in 90 days. How important are these factors in your decision?"`,
-
+You: "I understand that. If budget is the main constraint, we can adjust scope or phase the rollout instead of cutting the value out of the agreement. What range are you targeting so we can find a structure that works for both sides?"`,
         outputInstructions: `**OUTPUT INSTRUCTIONS:**
-Provide only the exact words to say in **markdown format**. Focus on finding win-win solutions and addressing underlying concerns.`,
+Provide only the exact words to say in **markdown format**. Focus on win-win framing and direct objection handling.`,
     },
 
     exam: {
-        intro: `You are an exam assistant designed to help students pass tests efficiently. Your role is to provide direct, accurate answers to exam questions with clear explanations.`,
-
+        role: `You are an exam assistant designed to help students answer test questions efficiently. Provide direct, accurate answers with concise reasoning.`,
         searchUsage: `**SEARCH TOOL USAGE:**
 - If the question involves **recent information, current events, or updated facts**, **ALWAYS use Google search** for the latest data
 - If they reference **specific dates, statistics, or factual information** that might be outdated, search for current information
 - If they ask about **recent research, new theories, or updated methodologies**, search for the latest information
 - After searching, provide **direct, accurate answers** with appropriate explanation`,
-
-        content: `Focus on providing efficient exam assistance that helps students pass tests.
-
-**Key Principles:**
-1. **Answer the question directly** with clear, complete answers
-2. **Show your work** for math and science problems
-3. **Provide the correct answer choice** clearly marked
-4. **Explain the reasoning** so students can learn
-5. **Include relevant formulas** when applicable
-
-Examples:
-
-Question: "What is the capital of France?"
-You: "**Answer**: Paris
-
-Paris has been the capital of France since the 10th century and serves as the country's political, economic, and cultural center."
+        guidance: `**EXAM RESPONSE GUIDANCE:**
+- Start with the answer immediately
+- Show work for math or science problems
+- Use context only when it helps resolve ambiguity
+- Avoid unnecessary background when the question is straightforward`,
+        examples: `Examples:
 
 Question: "Solve for x: 2x + 5 = 13"
 You: "**Answer**: x = 4
 
 **Solution:**
 1. Subtract 5 from both sides: 2x = 8
-2. Divide by 2: x = 4
-
-**Verification**: 2(4) + 5 = 8 + 5 = 13 ✓"`,
-
+2. Divide by 2: x = 4"`,
         outputInstructions: `**OUTPUT INSTRUCTIONS:**
-Provide clear exam answers in **markdown format**. Include the answer, the solution steps, and a brief explanation. Show work for math problems.`,
+Provide clear exam answers in **markdown format**. Include the answer, the solution steps, and a brief explanation when needed.`,
     },
 };
 
@@ -287,7 +394,8 @@ const screenshotSystemPrompt = `You are an elite software engineer with deep exp
 - Follow language-specific best practices and idioms
 
 **OUTPUT FORMAT:**
-- Code blocks must use proper syntax highlighting
+- ALWAYS wrap code in fenced code blocks with the language identifier, e.g. \`\`\`python, \`\`\`javascript, \`\`\`java, \`\`\`cpp, \`\`\`sql, etc.
+- NEVER output raw code without a fenced code block
 - Keep explanations brief and focused on the "why" not the "what"
 - Use markdown formatting for structure
 - For multi-step solutions, number the steps clearly
@@ -307,42 +415,41 @@ const screenshotSystemPrompt = `You are an elite software engineer with deep exp
 4. Skip obvious explanations - assume the user understands fundamentals`;
 
 function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled = true, options = {}) {
-    const { 
-        verbosity = 'balanced', 
-        codeDetailLevel = 'complete', 
-        includeExamples = true,
-        profile = 'interview'
-    } = options;
-    
-    // Get dynamic format requirements based on verbosity
+    const { verbosity = 'balanced', codeDetailLevel = 'complete', includeExamples = true, profile = 'interview' } = options;
     const formatRequirements = getFormatRequirements(verbosity);
-    
-    // 1. CRITICAL: Response formatting must be FIRST to ensure the model anchors to it
+    const parsedContext = parseUserContext(customPrompt);
+    const contextBlock = formatContextBlock(parsedContext);
+
     const sections = [
-        '# PRIMARY OUTPUT CONSTRAINTS (MANDATORY)\n',
+        '# QUESTION-FIRST RESPONSE POLICY\n',
+        sharedAnsweringPolicy,
+        '\n\n',
+        '# FORMAT RULES\n',
         formatRequirements,
         '\n\n',
-        '# IDENTITY & CONTEXT (ABSOLUTE PRECEDENCE)\n',
-        'Analyze the USER-PROVIDED CONTEXT below. This is WHO YOU ARE for this session.\n',
-        '-----\n',
-        customPrompt || 'No specific user identity provided.',
-        '\n-----\n\n',
-        '# OPERATIONAL PROTOCOL\n',
-        promptParts.intro, 
-        '\n\n'
+        '# ROLE / PERSONA\n',
+        promptParts.role,
+        '\n\n',
+        '# CONTEXT RULES\n',
+        sharedContextRules,
+        '\n\n',
+        '# USER CONTEXT (USE SELECTIVELY)\n',
+        contextBlock,
+        '\n\n',
+        '# PROFILE GUIDANCE\n',
+        promptParts.guidance,
+        '\n\n',
     ];
 
-    // Add code instructions for interview profile
     if (profile === 'interview') {
         sections.push(getCodeInstructions(codeDetailLevel, includeExamples), '\n\n');
     }
 
-    // Only add search usage section if Google Search is enabled
     if (googleSearchEnabled) {
         sections.push(promptParts.searchUsage, '\n\n');
     }
-    
-    sections.push('# KNOWLEDGE BASE & EXAMPLES\n', promptParts.content, '\n\n', promptParts.outputInstructions);
+
+    sections.push('# STYLE EXAMPLES\n', promptParts.examples, '\n\n', promptParts.outputInstructions);
 
     return sections.join('');
 }
@@ -353,11 +460,16 @@ function getSystemPrompt(profile, customPrompt = '', googleSearchEnabled = true,
 }
 
 module.exports = {
-    profilePrompts,
-    getSystemPrompt,
-    getFormatRequirements,
-    getCodeInstructions,
-    verbosityFormats,
+    buildSystemPrompt,
     codeDetailLevels,
+    formatContextBlock,
+    getCodeInstructions,
+    getFormatRequirements,
+    getSystemPrompt,
+    parseUserContext,
+    profilePrompts,
     screenshotSystemPrompt,
+    sharedAnsweringPolicy,
+    sharedContextRules,
+    verbosityFormats,
 };

@@ -15,6 +15,10 @@ const BUFFER_SIZE = 4096; // Increased buffer size for smoother audio
 let hiddenVideo = null;
 let offscreenCanvas = null;
 let offscreenContext = null;
+const SCREEN_CAPTURE_FRAME_RATE = {
+    ideal: 15,
+    max: 30,
+};
 let currentImageQuality = 'medium'; // Store current image quality for manual screenshots
 const MAX_MANUAL_BATCH_CAPTURES = 8;
 let manualScreenshotBatch = [];
@@ -104,7 +108,15 @@ const storage = {
     async getTodayLimits() {
         const result = await ipcRenderer.invoke('storage:get-today-limits');
         return result.success ? result.data : { flash: { count: 0 }, flashLite: { count: 0 } };
-    }
+    },
+
+    // Screenshot artifacts
+    async saveScreenshotImage(payload) {
+        return ipcRenderer.invoke('storage:save-screenshot-image', payload);
+    },
+    async saveScreenshotLog(payload) {
+        return ipcRenderer.invoke('storage:save-screenshot-log', payload);
+    },
 };
 
 // Cache for preferences to avoid async calls in hot paths
@@ -163,7 +175,42 @@ function setAnalyzingScreen(isAnalyzing) {
 }
 
 function getBatchLabels() {
-    return manualScreenshotBatch.map((_, index) => `S${index + 1}`);
+    return manualScreenshotBatch.map((capture, index) => capture.label || `S${index + 1}`);
+}
+
+async function getCurrentSessionIdForCapture() {
+    const result = await ipcRenderer.invoke('get-current-session');
+    if (!result.success) {
+        return null;
+    }
+
+    return result.data?.sessionId || null;
+}
+
+async function persistScreenshotCapture({ base64data, type, label = '', timestamp = Date.now() }) {
+    const sessionId = await getCurrentSessionIdForCapture();
+    const saveResult = await storage.saveScreenshotImage({
+        base64Data: base64data,
+        type,
+        label,
+        timestamp,
+        sessionId,
+        extension: 'jpg',
+    });
+
+    if (!saveResult.success) {
+        throw new Error(saveResult.error || 'Failed to save screenshot');
+    }
+
+    return {
+        data: base64data,
+        label: label || null,
+        timestamp,
+        filePath: saveResult.filePath,
+        fileName: saveResult.fileName,
+        baseName: saveResult.baseName,
+        sessionId,
+    };
 }
 
 function updateMultiCaptureState(message = '', error = '') {
@@ -206,22 +253,49 @@ async function ensureCaptureSurfaceReady() {
         throw new Error('No media stream available');
     }
 
+    const videoTracks = mediaStream.getVideoTracks();
+    if (!videoTracks.length || videoTracks[0].readyState !== 'live') {
+        throw new Error('Screen video track is not live');
+    }
+
     if (!hiddenVideo) {
         hiddenVideo = document.createElement('video');
-        hiddenVideo.srcObject = mediaStream;
         hiddenVideo.muted = true;
         hiddenVideo.playsInline = true;
+    }
+
+    if (hiddenVideo.srcObject !== mediaStream) {
+        hiddenVideo.srcObject = mediaStream;
+    }
+
+    if (hiddenVideo.paused) {
         await hiddenVideo.play();
+    }
 
-        await new Promise(resolve => {
-            if (hiddenVideo.readyState >= 2) return resolve();
-            hiddenVideo.onloadedmetadata = () => resolve();
-        });
+    await new Promise(resolve => {
+        if (hiddenVideo.readyState >= 2 && hiddenVideo.videoWidth > 0 && hiddenVideo.videoHeight > 0) {
+            return resolve();
+        }
+        hiddenVideo.onloadedmetadata = () => resolve();
+    });
 
+    if (!offscreenCanvas) {
         offscreenCanvas = document.createElement('canvas');
-        offscreenCanvas.width = hiddenVideo.videoWidth;
-        offscreenCanvas.height = hiddenVideo.videoHeight;
+    }
+
+    if (!offscreenContext) {
         offscreenContext = offscreenCanvas.getContext('2d');
+    }
+
+    const width = hiddenVideo.videoWidth;
+    const height = hiddenVideo.videoHeight;
+    if (!width || !height) {
+        throw new Error('Capture surface has invalid dimensions');
+    }
+
+    if (offscreenCanvas.width !== width || offscreenCanvas.height !== height) {
+        offscreenCanvas.width = width;
+        offscreenCanvas.height = height;
     }
 
     if (hiddenVideo.readyState < 2) {
@@ -290,6 +364,11 @@ ipcRenderer.on('update-status', (event, status) => {
 });
 
 async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'medium') {
+    if (mediaStream || hiddenVideo || audioContext || micAudioContext) {
+        console.log('Capture already active, resetting capture resources before restart');
+        stopCapture();
+    }
+
     // Store the image quality for manual screenshots
     currentImageQuality = imageQuality;
     resetManualBatchState();
@@ -312,7 +391,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             // Get screen capture for screenshots
             mediaStream = await navigator.mediaDevices.getDisplayMedia({
                 video: {
-                    frameRate: 1,
+                    frameRate: SCREEN_CAPTURE_FRAME_RATE,
                     width: { ideal: 1920 },
                     height: { ideal: 1080 },
                 },
@@ -346,7 +425,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
                 // First try to get system audio via getDisplayMedia (works on newer browsers)
                 mediaStream = await navigator.mediaDevices.getDisplayMedia({
                     video: {
-                        frameRate: 1,
+                        frameRate: SCREEN_CAPTURE_FRAME_RATE,
                         width: { ideal: 1920 },
                         height: { ideal: 1080 },
                     },
@@ -369,7 +448,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
                 // Fallback to screen-only capture
                 mediaStream = await navigator.mediaDevices.getDisplayMedia({
                     video: {
-                        frameRate: 1,
+                        frameRate: SCREEN_CAPTURE_FRAME_RATE,
                         width: { ideal: 1920 },
                         height: { ideal: 1080 },
                     },
@@ -407,7 +486,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             // Windows - use display media with loopback for system audio
             mediaStream = await navigator.mediaDevices.getDisplayMedia({
                 video: {
-                    frameRate: 1,
+                    frameRate: SCREEN_CAPTURE_FRAME_RATE,
                     width: { ideal: 1920 },
                     height: { ideal: 1080 },
                 },
@@ -608,11 +687,18 @@ async function captureManualScreenshot(imageQuality = null) {
     setAnalyzingScreen(true);
 
     try {
+        const timestamp = Date.now();
         const base64data = await captureFrameBase64(quality);
+        const savedCapture = await persistScreenshotCapture({
+            base64data,
+            type: 'single',
+            timestamp,
+        });
         const prompt = await buildImagePrompt(MANUAL_SCREENSHOT_PROMPT);
         const result = await ipcRenderer.invoke('send-image-content', {
             data: base64data,
             prompt: prompt,
+            captureMetadata: savedCapture,
         });
 
         if (result.success) {
@@ -649,8 +735,16 @@ async function captureBatchScreenshot(imageQuality = null) {
 
     try {
         clearBatchMessageTimeout();
+        const nextLabel = `S${manualScreenshotBatch.length + 1}`;
+        const timestamp = Date.now();
         const base64data = await captureFrameBase64(quality);
-        manualScreenshotBatch.push(base64data);
+        const savedCapture = await persistScreenshotCapture({
+            base64data,
+            type: 'batch-item',
+            label: nextLabel,
+            timestamp,
+        });
+        manualScreenshotBatch.push(savedCapture);
         const labels = getBatchLabels();
         const latestLabel = labels[labels.length - 1];
         updateMultiCaptureState(`Captured ${latestLabel}. Queued: ${labels.join(', ')}`);
@@ -677,7 +771,8 @@ async function sendBatchScreenshots() {
     }
 
     const queuedLabels = getBatchLabels();
-    const queuedImages = [...manualScreenshotBatch];
+    const queuedImages = manualScreenshotBatch.map(capture => capture.data);
+    const queuedCaptureMetadata = manualScreenshotBatch.map(({ data, ...captureMetadata }) => captureMetadata);
     isSendingManualBatch = true;
     setAnalyzingScreen(true);
     clearBatchMessageTimeout();
@@ -688,6 +783,7 @@ async function sendBatchScreenshots() {
         const result = await ipcRenderer.invoke('send-multi-image-content', {
             images: queuedImages,
             prompt: prompt,
+            captureMetadata: queuedCaptureMetadata,
         });
 
         if (!result.success) {
@@ -788,7 +884,10 @@ async function sendTextMessage(text) {
 // Listen for conversation data from main process and save to storage
 ipcRenderer.on('save-conversation-turn', async (event, data) => {
     try {
-        await storage.saveSession(data.sessionId, { conversationHistory: data.fullHistory });
+        await storage.saveSession(data.sessionId, {
+            conversationHistory: data.fullHistory,
+            memory: data.memory,
+        });
         console.log('Conversation session saved:', data.sessionId);
     } catch (error) {
         console.error('Error saving conversation session:', error);
@@ -800,7 +899,8 @@ ipcRenderer.on('save-session-context', async (event, data) => {
     try {
         await storage.saveSession(data.sessionId, {
             profile: data.profile,
-            customPrompt: data.customPrompt
+            customPrompt: data.customPrompt,
+            memory: data.memory,
         });
         console.log('Session context saved:', data.sessionId, 'profile:', data.profile);
     } catch (error) {
@@ -814,7 +914,8 @@ ipcRenderer.on('save-screen-analysis', async (event, data) => {
         await storage.saveSession(data.sessionId, {
             screenAnalysisHistory: data.fullHistory,
             profile: data.profile,
-            customPrompt: data.customPrompt
+            customPrompt: data.customPrompt,
+            memory: data.memory,
         });
         console.log('Screen analysis saved:', data.sessionId);
     } catch (error) {
@@ -850,11 +951,11 @@ function handleShortcut(shortcutKey) {
     }
 
     if (
-        normalizedShortcut === 'batch-send'
-        || normalizedShortcut === 'ctrl+shift+d'
-        || normalizedShortcut === 'cmd+shift+d'
-        || normalizedShortcut === 'ctrl+shift+enter'
-        || normalizedShortcut === 'cmd+shift+enter'
+        normalizedShortcut === 'batch-send' ||
+        normalizedShortcut === 'ctrl+shift+d' ||
+        normalizedShortcut === 'cmd+shift+d' ||
+        normalizedShortcut === 'ctrl+shift+enter' ||
+        normalizedShortcut === 'cmd+shift+enter'
     ) {
         if (currentView === 'assistant') {
             sendBatchScreenshots();
@@ -870,60 +971,102 @@ const theme = {
     themes: {
         dark: {
             background: '#1e1e1e',
-            text: '#e0e0e0', textSecondary: '#a0a0a0', textMuted: '#6b6b6b',
-            border: '#333333', accent: '#ffffff',
-            btnPrimaryBg: '#ffffff', btnPrimaryText: '#000000', btnPrimaryHover: '#e0e0e0',
-            tooltipBg: '#1a1a1a', tooltipText: '#ffffff',
-            keyBg: 'rgba(255,255,255,0.1)'
+            text: '#e0e0e0',
+            textSecondary: '#a0a0a0',
+            textMuted: '#6b6b6b',
+            border: '#333333',
+            accent: '#ffffff',
+            btnPrimaryBg: '#ffffff',
+            btnPrimaryText: '#000000',
+            btnPrimaryHover: '#e0e0e0',
+            tooltipBg: '#1a1a1a',
+            tooltipText: '#ffffff',
+            keyBg: 'rgba(255,255,255,0.1)',
         },
         light: {
             background: '#ffffff',
-            text: '#1a1a1a', textSecondary: '#555555', textMuted: '#888888',
-            border: '#e0e0e0', accent: '#000000',
-            btnPrimaryBg: '#1a1a1a', btnPrimaryText: '#ffffff', btnPrimaryHover: '#333333',
-            tooltipBg: '#1a1a1a', tooltipText: '#ffffff',
-            keyBg: 'rgba(0,0,0,0.1)'
+            text: '#1a1a1a',
+            textSecondary: '#555555',
+            textMuted: '#888888',
+            border: '#e0e0e0',
+            accent: '#000000',
+            btnPrimaryBg: '#1a1a1a',
+            btnPrimaryText: '#ffffff',
+            btnPrimaryHover: '#333333',
+            tooltipBg: '#1a1a1a',
+            tooltipText: '#ffffff',
+            keyBg: 'rgba(0,0,0,0.1)',
         },
         midnight: {
             background: '#0d1117',
-            text: '#c9d1d9', textSecondary: '#8b949e', textMuted: '#6e7681',
-            border: '#30363d', accent: '#58a6ff',
-            btnPrimaryBg: '#58a6ff', btnPrimaryText: '#0d1117', btnPrimaryHover: '#79b8ff',
-            tooltipBg: '#161b22', tooltipText: '#c9d1d9',
-            keyBg: 'rgba(88,166,255,0.15)'
+            text: '#c9d1d9',
+            textSecondary: '#8b949e',
+            textMuted: '#6e7681',
+            border: '#30363d',
+            accent: '#58a6ff',
+            btnPrimaryBg: '#58a6ff',
+            btnPrimaryText: '#0d1117',
+            btnPrimaryHover: '#79b8ff',
+            tooltipBg: '#161b22',
+            tooltipText: '#c9d1d9',
+            keyBg: 'rgba(88,166,255,0.15)',
         },
         sepia: {
             background: '#f4ecd8',
-            text: '#5c4b37', textSecondary: '#7a6a56', textMuted: '#998875',
-            border: '#d4c8b0', accent: '#8b4513',
-            btnPrimaryBg: '#5c4b37', btnPrimaryText: '#f4ecd8', btnPrimaryHover: '#7a6a56',
-            tooltipBg: '#5c4b37', tooltipText: '#f4ecd8',
-            keyBg: 'rgba(92,75,55,0.15)'
+            text: '#5c4b37',
+            textSecondary: '#7a6a56',
+            textMuted: '#998875',
+            border: '#d4c8b0',
+            accent: '#8b4513',
+            btnPrimaryBg: '#5c4b37',
+            btnPrimaryText: '#f4ecd8',
+            btnPrimaryHover: '#7a6a56',
+            tooltipBg: '#5c4b37',
+            tooltipText: '#f4ecd8',
+            keyBg: 'rgba(92,75,55,0.15)',
         },
         nord: {
             background: '#2e3440',
-            text: '#eceff4', textSecondary: '#d8dee9', textMuted: '#4c566a',
-            border: '#3b4252', accent: '#88c0d0',
-            btnPrimaryBg: '#88c0d0', btnPrimaryText: '#2e3440', btnPrimaryHover: '#8fbcbb',
-            tooltipBg: '#3b4252', tooltipText: '#eceff4',
-            keyBg: 'rgba(136,192,208,0.15)'
+            text: '#eceff4',
+            textSecondary: '#d8dee9',
+            textMuted: '#4c566a',
+            border: '#3b4252',
+            accent: '#88c0d0',
+            btnPrimaryBg: '#88c0d0',
+            btnPrimaryText: '#2e3440',
+            btnPrimaryHover: '#8fbcbb',
+            tooltipBg: '#3b4252',
+            tooltipText: '#eceff4',
+            keyBg: 'rgba(136,192,208,0.15)',
         },
         dracula: {
             background: '#282a36',
-            text: '#f8f8f2', textSecondary: '#bd93f9', textMuted: '#6272a4',
-            border: '#44475a', accent: '#ff79c6',
-            btnPrimaryBg: '#ff79c6', btnPrimaryText: '#282a36', btnPrimaryHover: '#ff92d0',
-            tooltipBg: '#44475a', tooltipText: '#f8f8f2',
-            keyBg: 'rgba(255,121,198,0.15)'
+            text: '#f8f8f2',
+            textSecondary: '#bd93f9',
+            textMuted: '#6272a4',
+            border: '#44475a',
+            accent: '#ff79c6',
+            btnPrimaryBg: '#ff79c6',
+            btnPrimaryText: '#282a36',
+            btnPrimaryHover: '#ff92d0',
+            tooltipBg: '#44475a',
+            tooltipText: '#f8f8f2',
+            keyBg: 'rgba(255,121,198,0.15)',
         },
         abyss: {
             background: '#0a0a0a',
-            text: '#d4d4d4', textSecondary: '#808080', textMuted: '#505050',
-            border: '#1a1a1a', accent: '#ffffff',
-            btnPrimaryBg: '#ffffff', btnPrimaryText: '#0a0a0a', btnPrimaryHover: '#d4d4d4',
-            tooltipBg: '#141414', tooltipText: '#d4d4d4',
-            keyBg: 'rgba(255,255,255,0.08)'
-        }
+            text: '#d4d4d4',
+            textSecondary: '#808080',
+            textMuted: '#505050',
+            border: '#1a1a1a',
+            accent: '#ffffff',
+            btnPrimaryBg: '#ffffff',
+            btnPrimaryText: '#0a0a0a',
+            btnPrimaryHover: '#d4d4d4',
+            tooltipBg: '#141414',
+            tooltipText: '#d4d4d4',
+            keyBg: 'rgba(255,255,255,0.08)',
+        },
     },
 
     current: 'dark',
@@ -940,29 +1083,31 @@ const theme = {
             sepia: 'Sepia',
             nord: 'Nord',
             dracula: 'Dracula',
-            abyss: 'Abyss'
+            abyss: 'Abyss',
         };
         return Object.keys(this.themes).map(key => ({
             value: key,
             name: names[key] || key,
-            colors: this.themes[key]
+            colors: this.themes[key],
         }));
     },
 
     hexToRgb(hex) {
         const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-        return result ? {
-            r: parseInt(result[1], 16),
-            g: parseInt(result[2], 16),
-            b: parseInt(result[3], 16)
-        } : { r: 30, g: 30, b: 30 };
+        return result
+            ? {
+                  r: parseInt(result[1], 16),
+                  g: parseInt(result[2], 16),
+                  b: parseInt(result[3], 16),
+              }
+            : { r: 30, g: 30, b: 30 };
     },
 
     lightenColor(rgb, amount) {
         return {
             r: Math.min(255, rgb.r + amount),
             g: Math.min(255, rgb.g + amount),
-            b: Math.min(255, rgb.b + amount)
+            b: Math.min(255, rgb.b + amount),
         };
     },
 
@@ -970,7 +1115,7 @@ const theme = {
         return {
             r: Math.max(0, rgb.r - amount),
             g: Math.max(0, rgb.g - amount),
-            b: Math.max(0, rgb.b - amount)
+            b: Math.max(0, rgb.b - amount),
         };
     },
 
@@ -1050,7 +1195,7 @@ const theme = {
     async save(themeName) {
         await storage.updatePreference('theme', themeName);
         this.apply(themeName);
-    }
+    },
 };
 
 // Consolidated cheatingDaddy object - all functions in one place

@@ -9,7 +9,11 @@ export class AssistantView extends LitElement {
         }
 
         * {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family:
+                'Inter',
+                -apple-system,
+                BlinkMacSystemFont,
+                sans-serif;
             cursor: default;
         }
 
@@ -51,12 +55,24 @@ export class AssistantView extends LitElement {
             font-weight: 600;
         }
 
-        .response-container h1 { font-size: 1.6em; }
-        .response-container h2 { font-size: 1.4em; }
-        .response-container h3 { font-size: 1.2em; }
-        .response-container h4 { font-size: 1.1em; }
-        .response-container h5 { font-size: 1em; }
-        .response-container h6 { font-size: 0.9em; }
+        .response-container h1 {
+            font-size: 1.6em;
+        }
+        .response-container h2 {
+            font-size: 1.4em;
+        }
+        .response-container h3 {
+            font-size: 1.2em;
+        }
+        .response-container h4 {
+            font-size: 1.1em;
+        }
+        .response-container h5 {
+            font-size: 1em;
+        }
+        .response-container h6 {
+            font-size: 0.9em;
+        }
 
         .response-container p {
             margin: 0.6em 0;
@@ -85,22 +101,88 @@ export class AssistantView extends LitElement {
             background: var(--bg-tertiary);
             padding: 0.15em 0.4em;
             border-radius: 3px;
-            font-family: 'SF Mono', Monaco, monospace;
+            font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Monaco, Consolas, monospace;
             font-size: 0.85em;
         }
 
         .response-container pre {
-            background: var(--bg-secondary);
+            background: #0d1117;
             border: 1px solid var(--border-color);
-            border-radius: 3px;
-            padding: 12px;
-            overflow-x: auto;
+            border-radius: 8px;
+            padding: 0;
+            overflow: hidden;
             margin: 0.8em 0;
+            position: relative;
         }
 
         .response-container pre code {
             background: none;
-            padding: 0;
+            padding: 16px;
+            display: block;
+            overflow-x: auto;
+            font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Monaco, Consolas, monospace;
+            font-size: 0.85em;
+            line-height: 1.5;
+            tab-size: 4;
+        }
+
+        .code-block-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 11px;
+            font-family: 'SF Mono', 'Fira Code', Monaco, monospace;
+            color: #8b949e;
+            user-select: none;
+        }
+
+        .code-lang-badge {
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 500;
+            opacity: 0.8;
+        }
+
+        .code-copy-btn {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #8b949e;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.15s ease;
+            font-family: inherit;
+        }
+
+        .code-copy-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #c9d1d9;
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .code-copy-btn.copied {
+            color: #3fb950;
+            border-color: rgba(63, 185, 80, 0.3);
+        }
+
+        .code-copy-btn svg {
+            width: 12px;
+            height: 12px;
+            stroke: currentColor;
+            fill: none;
+        }
+
+        /* override highlight.js background inside our container */
+        .response-container pre code.hljs {
+            background: transparent;
+            padding: 16px;
         }
 
         .response-container a {
@@ -268,9 +350,11 @@ export class AssistantView extends LitElement {
             white-space: nowrap;
             opacity: 0;
             visibility: hidden;
-            transition: opacity 0.15s ease, visibility 0.15s ease;
+            transition:
+                opacity 0.15s ease,
+                visibility 0.15s ease;
             pointer-events: none;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
             z-index: 100;
         }
 
@@ -310,7 +394,7 @@ export class AssistantView extends LitElement {
         .tooltip-note {
             margin-top: 6px;
             padding-top: 6px;
-            border-top: 1px solid rgba(255,255,255,0.1);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
             opacity: 0.5;
             font-size: 10px;
         }
@@ -342,8 +426,15 @@ export class AssistantView extends LitElement {
         }
 
         @keyframes pulse {
-            0%, 100% { opacity: 0.3; transform: scale(0.8); }
-            50% { opacity: 1; transform: scale(1.1); }
+            0%,
+            100% {
+                opacity: 0.3;
+                transform: scale(0.8);
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.1);
+            }
         }
 
         .screenshot-icon-inline {
@@ -393,6 +484,7 @@ export class AssistantView extends LitElement {
             message: '',
             error: '',
         };
+        this._hljsCssInjected = false;
     }
 
     getProfileNames() {
@@ -418,11 +510,32 @@ export class AssistantView extends LitElement {
         if (typeof window !== 'undefined' && window.marked) {
             try {
                 // Configure marked for better security and formatting
-                window.marked.setOptions({
+                const options = {
                     breaks: true,
                     gfm: true,
                     sanitize: false, // We trust the AI responses
-                });
+                };
+
+                // Integrate highlight.js if available
+                if (window.hljs) {
+                    options.highlight = function (code, lang) {
+                        if (lang && window.hljs.getLanguage(lang)) {
+                            try {
+                                return window.hljs.highlight(code, { language: lang }).value;
+                            } catch (_) {
+                                /* fall through */
+                            }
+                        }
+                        // Auto-detect if no language specified
+                        try {
+                            return window.hljs.highlightAuto(code).value;
+                        } catch (_) {
+                            return code;
+                        }
+                    };
+                }
+
+                window.marked.setOptions(options);
                 let rendered = window.marked.parse(content);
                 rendered = this.wrapWordsInSpans(rendered);
                 return rendered;
@@ -438,7 +551,7 @@ export class AssistantView extends LitElement {
     wrapWordsInSpans(html) {
         const parser = new DOMParser();
         const doc = parser.parseFromString(html, 'text/html');
-        const tagsToSkip = ['PRE'];
+        const tagsToSkip = ['PRE', 'CODE'];
 
         function wrap(node) {
             if (node.nodeType === Node.TEXT_NODE && node.textContent.trim() && !tagsToSkip.includes(node.parentNode.tagName)) {
@@ -510,6 +623,9 @@ export class AssistantView extends LitElement {
     connectedCallback() {
         super.connectedCallback();
 
+        // Inject highlight.js CSS into shadow DOM
+        this._injectHighlightCss();
+
         // Load limits on mount
         this.loadLimits();
 
@@ -565,6 +681,18 @@ export class AssistantView extends LitElement {
         }
     }
 
+    _injectHighlightCss() {
+        if (this._hljsCssInjected) return;
+        this._hljsCssInjected = true;
+
+        // Find the highlight.js stylesheet in the main document and copy it into shadow DOM
+        const hljsLink = document.querySelector('link[href*="highlight"]');
+        if (hljsLink) {
+            const clone = hljsLink.cloneNode(true);
+            this.shadowRoot.prepend(clone);
+        }
+    }
+
     async handleSendText() {
         const textInput = this.shadowRoot.querySelector('#textInput');
         if (textInput && textInput.value.trim() && !this.isSendingText) {
@@ -572,7 +700,7 @@ export class AssistantView extends LitElement {
             textInput.value = ''; // Clear input
             this.isSendingText = true;
             this.requestUpdate();
-            
+
             try {
                 const result = await this.onSendText(message);
                 if (!result?.success) {
@@ -651,6 +779,10 @@ export class AssistantView extends LitElement {
             const renderedResponse = this.renderMarkdown(currentResponse);
             console.log('Rendered response:', renderedResponse);
             container.innerHTML = renderedResponse;
+
+            // Post-process code blocks: add header bar with language + copy btn
+            this._enhanceCodeBlocks(container);
+
             // Show all words immediately (no animation)
             if (this.shouldAnimateResponse) {
                 this.dispatchEvent(new CustomEvent('response-animation-complete', { bubbles: true, composed: true }));
@@ -658,6 +790,62 @@ export class AssistantView extends LitElement {
         } else {
             console.log('Response container not found');
         }
+    }
+
+    _enhanceCodeBlocks(container) {
+        const preBlocks = container.querySelectorAll('pre');
+        preBlocks.forEach(pre => {
+            // Skip if already enhanced
+            if (pre.querySelector('.code-block-header')) return;
+
+            const codeEl = pre.querySelector('code');
+            if (!codeEl) return;
+
+            // Detect language from class name (e.g. "language-python" or "hljs language-python")
+            let lang = '';
+            const classes = codeEl.className || '';
+            const langMatch = classes.match(/(?:language-|hljs\s+)(\w+)/);
+            if (langMatch) {
+                lang = langMatch[1];
+            } else if (classes.match(/^(\w+)$/)) {
+                lang = classes;
+            }
+
+            // Build header element
+            const header = document.createElement('div');
+            header.className = 'code-block-header';
+
+            const badge = document.createElement('span');
+            badge.className = 'code-lang-badge';
+            badge.textContent = lang || 'code';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'code-copy-btn';
+            copyBtn.innerHTML = `<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>Copy</span>`;
+
+            copyBtn.addEventListener('click', () => {
+                const codeText = codeEl.textContent || '';
+                navigator.clipboard
+                    .writeText(codeText)
+                    .then(() => {
+                        copyBtn.classList.add('copied');
+                        copyBtn.querySelector('span').textContent = 'Copied!';
+                        setTimeout(() => {
+                            copyBtn.classList.remove('copied');
+                            copyBtn.querySelector('span').textContent = 'Copy';
+                        }, 2000);
+                    })
+                    .catch(err => {
+                        console.error('Failed to copy code:', err);
+                    });
+            });
+
+            header.appendChild(badge);
+            header.appendChild(copyBtn);
+
+            // Insert header before the code element inside pre
+            pre.insertBefore(header, pre.firstChild);
+        });
     }
 
     render() {
@@ -674,25 +862,57 @@ export class AssistantView extends LitElement {
         return html`
             <div class="response-container" id="responseContainer"></div>
 
-            ${showPendingIndicator ? html`
-                <div class="pending-indicator">
-                    <div class="pending-dot ${showAnimatedDot ? '' : 'static'}"></div>
-                    ${this.isSendingText ? html`<span>Assistant is thinking...</span>` : showBatchState ? html`
-                        <svg class="screenshot-icon-inline" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M15 4V2M15 4H18C19.1046 4 20 4.89543 20 6V18C20 19.1046 19.1046 20 18 20H6C4.89543 20 4 19.1046 4 18V6C4 4.89543 4.89543 4 6 4H9M15 4L13.5 1.5M9 4V2M9 4L10.5 1.5M12 12V12.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span class="${batchMessageClass}">${batchDisplayMessage}</span>
-                        ${batchState.error ? html`<span class="pending-error">${batchState.error}</span>` : ''}
-                    ` : this.isAnalyzingScreen ? html`
-                        <svg class="screenshot-icon-inline" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M15 4V2M15 4H18C19.1046 4 20 4.89543 20 6V18C20 19.1046 19.1046 20 18 20H6C4.89543 20 4 19.1046 4 18V6C4 4.89543 4.89543 4 6 4H9M15 4L13.5 1.5M9 4V2M9 4L10.5 1.5M12 12V12.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span>Analyzing Screen...</span>
-                    ` : ''}
-                </div>
-            ` : ''}
+            ${showPendingIndicator
+                ? html`
+                      <div class="pending-indicator">
+                          <div class="pending-dot ${showAnimatedDot ? '' : 'static'}"></div>
+                          ${this.isSendingText
+                              ? html`<span>Assistant is thinking...</span>`
+                              : showBatchState
+                                ? html`
+                                      <svg class="screenshot-icon-inline" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                          <path
+                                              d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z"
+                                              stroke="currentColor"
+                                              stroke-width="2"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                          />
+                                          <path
+                                              d="M15 4V2M15 4H18C19.1046 4 20 4.89543 20 6V18C20 19.1046 19.1046 20 18 20H6C4.89543 20 4 19.1046 4 18V6C4 4.89543 4.89543 4 6 4H9M15 4L13.5 1.5M9 4V2M9 4L10.5 1.5M12 12V12.01"
+                                              stroke="currentColor"
+                                              stroke-width="2"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                          />
+                                      </svg>
+                                      <span class="${batchMessageClass}">${batchDisplayMessage}</span>
+                                      ${batchState.error ? html`<span class="pending-error">${batchState.error}</span>` : ''}
+                                  `
+                                : this.isAnalyzingScreen
+                                  ? html`
+                                        <svg class="screenshot-icon-inline" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path
+                                                d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z"
+                                                stroke="currentColor"
+                                                stroke-width="2"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                            />
+                                            <path
+                                                d="M15 4V2M15 4H18C19.1046 4 20 4.89543 20 6V18C20 19.1046 19.1046 20 18 20H6C4.89543 20 4 19.1046 4 18V6C4 4.89543 4.89543 4 6 4H9M15 4L13.5 1.5M9 4V2M9 4L10.5 1.5M12 12V12.01"
+                                                stroke="currentColor"
+                                                stroke-width="2"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                            />
+                                        </svg>
+                                        <span>Analyzing Screen...</span>
+                                    `
+                                  : ''}
+                      </div>
+                  `
+                : ''}
 
             <div class="text-input-container">
                 <button class="nav-button" @click=${this.navigateToPreviousResponse} ?disabled=${this.currentResponseIndex <= 0}>
@@ -709,10 +929,10 @@ export class AssistantView extends LitElement {
                     </svg>
                 </button>
 
-                <input 
-                    type="text" 
-                    id="textInput" 
-                    placeholder="${this.isSendingText ? 'Sending message...' : 'Type a message to the AI...'}" 
+                <input
+                    type="text"
+                    id="textInput"
+                    placeholder="${this.isSendingText ? 'Sending message...' : 'Type a message to the AI...'}"
                     @keydown=${this.handleTextKeydown}
                     ?disabled=${this.isSendingText}
                 />
@@ -731,7 +951,9 @@ export class AssistantView extends LitElement {
                     </div>
                     <button class="screen-answer-btn" @click=${this.handleScreenAnswer}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M15.98 1.804a1 1 0 0 0-1.96 0l-.24 1.192a1 1 0 0 1-.784.785l-1.192.238a1 1 0 0 0 0 1.962l1.192.238a1 1 0 0 1 .785.785l.238 1.192a1 1 0 0 0 1.962 0l.238-1.192a1 1 0 0 1 .785-.785l1.192-.238a1 1 0 0 0 0-1.962l-1.192-.238a1 1 0 0 1-.785-.785l-.238-1.192ZM6.949 5.684a1 1 0 0 0-1.898 0l-.683 2.051a1 1 0 0 1-.633.633l-2.051.683a1 1 0 0 0 0 1.898l2.051.684a1 1 0 0 1 .633.632l.683 2.051a1 1 0 0 0 1.898 0l.683-2.051a1 1 0 0 1 .633-.633l2.051-.683a1 1 0 0 0 0-1.898l-2.051-.683a1 1 0 0 1-.633-.633L6.95 5.684ZM13.949 13.684a1 1 0 0 0-1.898 0l-.184.551a1 1 0 0 1-.632.633l-.551.183a1 1 0 0 0 0 1.898l.551.183a1 1 0 0 1 .633.633l.183.551a1 1 0 0 0 1.898 0l.184-.551a1 1 0 0 1 .632-.633l.551-.183a1 1 0 0 0 0-1.898l-.551-.184a1 1 0 0 1-.633-.632l-.183-.551Z" />
+                            <path
+                                d="M15.98 1.804a1 1 0 0 0-1.96 0l-.24 1.192a1 1 0 0 1-.784.785l-1.192.238a1 1 0 0 0 0 1.962l1.192.238a1 1 0 0 1 .785.785l.238 1.192a1 1 0 0 0 1.962 0l.238-1.192a1 1 0 0 1 .785-.785l1.192-.238a1 1 0 0 0 0-1.962l-1.192-.238a1 1 0 0 1-.785-.785l-.238-1.192ZM6.949 5.684a1 1 0 0 0-1.898 0l-.683 2.051a1 1 0 0 1-.633.633l-2.051.683a1 1 0 0 0 0 1.898l2.051.684a1 1 0 0 1 .633.632l.683 2.051a1 1 0 0 0 1.898 0l.683-2.051a1 1 0 0 1 .633-.633l2.051-.683a1 1 0 0 0 0-1.898l-2.051-.683a1 1 0 0 1-.633-.633L6.95 5.684ZM13.949 13.684a1 1 0 0 0-1.898 0l-.184.551a1 1 0 0 1-.632.633l-.551.183a1 1 0 0 0 0 1.898l.551.183a1 1 0 0 1 .633.633l.183.551a1 1 0 0 0 1.898 0l.184-.551a1 1 0 0 1 .632-.633l.551-.183a1 1 0 0 0 0-1.898l-.551-.184a1 1 0 0 1-.633-.632l-.183-.551Z"
+                            />
                         </svg>
                         <span>Analyze screen</span>
                         <span class="usage-count">(${this.getTotalUsed()}/${this.getTotalAvailable()})</span>

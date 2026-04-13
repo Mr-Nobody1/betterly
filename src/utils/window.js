@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('os');
 const storage = require('../storage');
+const { getCaptureSourceTypes, pickBestDisplaySource } = require('./displayMedia');
 
 let mouseEventsIgnored = false;
 let windowResizing = false;
@@ -34,12 +35,47 @@ function createWindow(sendToRenderer, geminiSessionRef) {
 
     const { session, desktopCapturer } = require('electron');
     session.defaultSession.setDisplayMediaRequestHandler(
-        (request, callback) => {
-            desktopCapturer.getSources({ types: ['screen'] }).then(sources => {
-                callback({ video: sources[0], audio: 'loopback' });
-            });
+        async (request, callback) => {
+            try {
+                const cursorPoint = screen.getCursorScreenPoint();
+                const cursorDisplay = screen.getDisplayNearestPoint(cursorPoint);
+                const captureTypes = getCaptureSourceTypes(process.platform);
+                const sources = await desktopCapturer.getSources({
+                    types: captureTypes,
+                    thumbnailSize: { width: 0, height: 0 },
+                    fetchWindowIcons: process.platform === 'win32',
+                });
+
+                const selectedSource = pickBestDisplaySource({
+                    sources,
+                    cursorDisplayId: cursorDisplay?.id ?? '',
+                    platform: process.platform,
+                });
+
+                if (!selectedSource) {
+                    console.error('No desktop capture source available for display media request');
+                    callback({});
+                    return;
+                }
+
+                console.log('Granting display media request:', {
+                    requestedAudio: request.audioRequested,
+                    requestedVideo: request.videoRequested,
+                    selectedSourceId: selectedSource.id,
+                    selectedSourceName: selectedSource.name,
+                    selectedDisplayId: selectedSource.display_id,
+                });
+
+                callback({
+                    video: request.videoRequested ? selectedSource : undefined,
+                    audio: request.audioRequested && process.platform === 'win32' ? 'loopback' : undefined,
+                });
+            } catch (error) {
+                console.error('Failed to resolve display media request:', error);
+                callback({});
+            }
         },
-        { useSystemPicker: true }
+        { useSystemPicker: false }
     );
 
     mainWindow.setResizable(false);
